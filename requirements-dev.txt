@@ -1,0 +1,3 @@
+# development / tests (not needed by the service)
+-r requirements.txt
+pytest==9.2.0

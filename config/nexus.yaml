@@ -1,0 +1,86 @@
+# NEXUS main configuration. Environment variables NEXUS_<KEY> override these values.
+# Do not put passwords, tokens or keys in this file.
+
+# Bound to localhost until authentication (Tahap 7) is in place.
+# Later: set to the LAN/Tailscale address or 0.0.0.0 behind authentication.
+host: 127.0.0.1
+port: 8000
+
+data_dir: data
+log_dir: logs
+log_level: INFO
+
+health_interval: 15     # seconds between system health samples
+retention_days: 90      # history tables; audit logs are kept at least 365 days
+backup_keep: 7          # number of daily database backups to keep
+
+network:
+  scan_interval: 60     # seconds between discovery scans (ARP sweep + ICMP + TCP)
+  offline_after: 2      # consecutive scans without any response before a device is OFFLINE
+  known_after_days: 3   # online without a single disconnect this many days -> marked "dikenal" automatically (0 = off)
+  ping_interval: 10     # gateway/target reachability check interval
+  ping_targets: []      # extra IPs to monitor, e.g. [1.1.1.1]
+
+wifi:
+  interval: 30          # seconds between Wi-Fi samples (iw / proc / nmcli)
+
+traffic:
+  sample_interval: 5    # seconds between /proc/net/dev reads (realtime chart)
+  persist_interval: 60  # seconds per stored traffic_history row
+
+cameras:
+  check_interval: 60        # seconds between RTSP/ONVIF health checks
+  offline_after: 2          # consecutive unreachable checks before OFFLINE
+  max_streams: 4            # concurrent live camera streams (one FFmpeg each)
+  max_viewers: 5            # viewers per live stream
+  max_session_seconds: 1800 # live view session limit
+  live_fps: 5               # live view frame rate (MJPEG)
+  live_width: 640           # live view max width in pixels
+  person_detection: 1       # 1 = person boxes on video wall / live view (YOLOX-tiny on the CPU), 0 = off
+  detect_threads: 1         # CPU threads per detection (1 = least CPU per picture, ~160 ms each)
+  detect_per_second: 3      # CPU budget: video wall detections per second for all cameras together
+
+security:
+  session_idle_minutes: 30       # logout after inactivity
+  session_absolute_hours: 12     # maximum session lifetime
+  max_failed_attempts: 5         # consecutive failures before the account is locked
+  lockout_minutes: 15
+  api_rate_limit_per_minute: 600 # per client IP, all /api routes except /api/health
+  secure_cookies: auto           # auto = Secure flag when served over HTTPS; true = always
+  argon2_time_cost: 2            # Argon2id parameters (~185 ms per login on this host)
+  argon2_memory_mib: 46
+
+# NEXUS Indonesia News Aggregator (RSS of Indonesian news portals; feed URLs are managed in the dashboard: Berita Indonesia)
+news:
+  enabled: 1            # 1 = fetch RSS automatically, 0 = off (the page shows stored headlines only)
+  interval_minutes: 10  # check every source every N minutes (5-60); failing sources back off up to 6x
+  retention_days: 7     # headlines older than this are deleted (1-30)
+  breaking_minutes: 60  # headlines younger than this count as Breaking News (15-360)
+
+# Live Location & Weather (Open-Meteo, BMKG). The NEXUS site location is set in the dashboard (Lokasi & Cuaca).
+weather:
+  enabled: 1            # 1 = refresh automatically, 0 = off (the page still works on demand)
+  interval_minutes: 10  # Open-Meteo current/forecast for the site location (10-15)
+  bmkg_minutes: 60      # BMKG desa/kelurahan forecast (30-720; BMKG updates it twice a day)
+  alerts_minutes: 10    # BMKG early warnings (CAP nowcast) (5-60)
+
+# Multi Remote Access Engine (observation only; never changes VPN/system configuration)
+remote:
+  check_interval: 120   # seconds between status checks of all methods (0 = manual only)
+  adapter_timeout: 60   # one method may never block the others longer than this
+
+# Trusted reverse proxy (tailscale serve). Forwarded headers are trusted ONLY on this unix socket.
+proxy:
+  unix_socket: auto            # auto = data/run/nexus.sock; 'off' disables (tailscale serve needs root for this)
+  tcp_listen: 127.77.0.1:8000  # dedicated loopback, unreachable from a userspace tailnet; 'off' disables
+  # Cloudflare Tunnel origin (public hostname -> http://127.77.0.2:8000). Requests here must carry a valid
+  # Cloudflare Access token once Access is configured in NEXUS; until then they are all refused (fail closed).
+  cloudflare_listen: 127.77.0.2:8000
+  # NEXUS listeners on WireGuard/ZeroTier addresses (plain HTTP inside the encrypted tunnel), e.g.
+  # ["10.77.0.1:8000"]. Bound with IP_FREEBIND (works before the interface is up); never a LAN address.
+  # Also allow it in UFW for that interface only: sudo ufw allow in on wg0 to 10.77.0.1 port 8000 proto tcp
+  vpn_listen: []
+
+firewall:
+  socket: /run/nexus-fw/nexus-fw.sock   # root helper nexus-fw.service (scripts/install-firewall-helper.sh)
+  confirm_timeout: 60                   # seconds to confirm a change before it is rolled back automatically

@@ -1,0 +1,68 @@
+# NEXUS Network Monitoring & Remote Access — rendered by scripts/install.sh
+# (@...@ placeholders are replaced at install time; do not edit the installed copy by hand,
+#  use: sudo systemctl edit nexus  for local overrides)
+[Unit]
+Description=NEXUS Network Monitoring & Remote Access
+Documentation=file://@INSTALL_DIR@/docs/INSTALLATION.md
+Wants=network-online.target
+After=network-online.target
+# restart policy: at most 5 automatic (re)starts in 10 minutes, then systemd stops trying
+StartLimitIntervalSec=600
+StartLimitBurst=5
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=@USER@
+Group=@GROUP@
+WorkingDirectory=@INSTALL_DIR@
+Environment=PYTHONUNBUFFERED=1
+Environment=NEXUS_CONFIG=@INSTALL_DIR@/config/nexus.yaml
+ExecStart=@INSTALL_DIR@/.venv/bin/python @INSTALL_DIR@/app.py
+ExecStartPost=@INSTALL_DIR@/scripts/health_check.sh --wait 60 --quiet
+
+# process monitoring: NEXUS sends WATCHDOG=1 every 30 s only while its database and HTTP API are healthy;
+# a hung or deadlocked process is killed and restarted after 120 s without a ping
+WatchdogSec=120
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=120
+
+# graceful shutdown: SIGTERM -> uvicorn stops accepting, engine stops modules (FFmpeg, cloudflared, scans)
+KillSignal=SIGTERM
+KillMode=mixed
+TimeoutStopSec=30
+
+# logging: stdout/stderr to the journal (journalctl -u nexus) + rotating file in logs/nexus.log
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=nexus
+
+# sandbox: NEXUS needs no root privilege (neighbour table, unprivileged ICMP sockets, TCP probes)
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ReadWritePaths=@DATA_DIR@ @LOG_DIR@
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+UMask=0077
+MemoryHigh=1G
+MemoryMax=1536M
+TasksMax=256
+
+[Install]
+WantedBy=multi-user.target

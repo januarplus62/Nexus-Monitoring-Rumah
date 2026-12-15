@@ -1,0 +1,9 @@
+# Results of the manual acceptance tests (NEXUS-NETWORK.md section 23 C), filled in by the operator after
+# actually performing the test. Copy to manual-results.yaml and pass it with --manual.
+# status: PASS | FAIL | WARNING | NOT CONFIGURED   — tested_at and evidence are required.
+#
+# C2:
+#   status: PASS
+#   tested_at: "2026-12-15 10:20 WIB"
+#   actual: "dashboard opened over https://<node>.ts.net on mobile data, devices and notifications live"
+#   evidence: "screenshot android-4g-dashboard.png; tailscale status showed relay 'sin'"

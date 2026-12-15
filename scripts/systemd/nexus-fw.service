@@ -1,0 +1,37 @@
+[Unit]
+Description=NEXUS firewall helper (manages only the nftables table inet nexus_fw)
+Documentation=file:/opt/nexus-network/nexus/docs/FIREWALL.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I /usr/local/lib/nexus-fw/fw_daemon.py --socket /run/nexus-fw/nexus-fw.sock --state-dir /var/lib/nexus-fw --allow-user nexus --group nexus
+RuntimeDirectory=nexus-fw
+RuntimeDirectoryMode=0750
+StateDirectory=nexus-fw
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=3
+# root, but only what nftables and the socket need
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_CHOWN
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_NETLINK AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target
