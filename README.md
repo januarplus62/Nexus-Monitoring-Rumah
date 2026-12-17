@@ -520,4 +520,5 @@ tiruan. Panduan lengkapnya ada di [docs/TESTING.md](docs/TESTING.md).
 
 ---
 
-**Code by Dani**
+**Perancangan By Dani**
+**Code By Claude**
