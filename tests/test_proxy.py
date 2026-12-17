@@ -6,7 +6,6 @@ import time
 import httpx
 import pytest
 
-from core.commands import CommandResult
 from nexus_remote.base import CONNECTED, DEGRADED, FAIL, PASS, WARNING
 from nexus_remote.tailscale_manager import TailscaleAdapter
 from security.proxy import ProxyActivity, TrustedProxyMiddleware

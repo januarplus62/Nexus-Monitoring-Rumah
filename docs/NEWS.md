@@ -79,7 +79,7 @@ Tribun tetap tercantum agar statusnya terlihat. Bila portal menyediakan feed yan
 - Browser tidak mengambil RSS (tidak ada masalah CORS). Semua lewat server NEXUS, satu kali untuk semua penonton.
 - URL feed harus `http(s)://`, tanpa username/password. Host yang mengarah ke alamat lokal/privat (LAN, localhost,
   link-local) ditolak, termasuk setelah redirect, sehingga feed tidak bisa dipakai untuk memindai jaringan lokal.
-- XML yang berisi deklarasi `<!ENTITY>` ditolak sebelum diparse.
+- XML yang berisi deklarasi `<!ENTITY>` ditolak sebelum diparse — diperiksa oleh expat dalam encoding dokumen itu sendiri (UTF-8, UTF-16, dst.), lihat `core/xml_safe.py`.
 - Tautan artikel hanya ditampilkan bila `http(s)`. Tautan dibuka dengan `target=_blank rel="noopener noreferrer"`.
   Konten tidak pernah disisipkan sebagai HTML.
 - **Hak akses:**

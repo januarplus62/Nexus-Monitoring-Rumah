@@ -161,7 +161,7 @@ def test_installer_refuses_without_root_and_dry_run_changes_nothing(tmp_path):
 
 
 def test_database_restore_cli(tmp_path):
-    env_port = _env(tmp_path)
+    _env(tmp_path)
     _manage(tmp_path, "migrate")
     bk = Path(_manage(tmp_path, "backup").stdout.strip())
     import sqlite3

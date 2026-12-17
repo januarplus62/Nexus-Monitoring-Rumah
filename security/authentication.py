@@ -34,6 +34,7 @@ USERNAME_RE = re.compile(r"^[A-Za-z0-9_.-]{3,32}$")
 MIN_PASSWORD = 12
 MAX_PASSWORD = 256
 TOKEN_PREFIX = "nxs_"
+LAST_TOUCH_MAX = 1000          # bound of the in-memory "session refreshed at" cache (pruned when exceeded)
 COMMON_PASSWORDS = {
     "password1234", "123456789012", "qwertyuiop12", "administrator", "admin1234567", "passwordpassword",
     "letmein12345", "welcome12345", "iloveyou1234", "1q2w3e4r5t6y", "qwerty123456", "abc123456789",
@@ -234,6 +235,19 @@ class AuthService:
         self.db.execute("INSERT INTO login_history(ts, user_id, username, client_ip, user_agent, success, reason)"
                         " VALUES (?,?,?,?,?,?,?)", (time.time(), user_id, username[:64], ip, (ua or "")[:256], int(ok), reason))
 
+    def _record_failure(self, user_id: int, now: float) -> float | None:
+        """Count one failed attempt atomically; returns locked_until when this attempt locks the account.
+        The increment happens inside the database, so parallel wrong attempts are all counted (a read-modify-write
+        from a row read earlier would let them overwrite each other)."""
+        with self.db.transaction() as conn:
+            rows = conn.execute("UPDATE users SET failed_attempts = failed_attempts + 1 WHERE id = ?"
+                                " RETURNING failed_attempts", (user_id,)).fetchall()   # fetchall: statement done before COMMIT
+            if not rows or rows[0][0] < self.cfg.max_failed_attempts:
+                return None
+            locked_until = now + self.cfg.lockout_seconds
+            conn.execute("UPDATE users SET failed_attempts = 0, locked_until = ? WHERE id = ?", (locked_until, user_id))
+            return locked_until
+
     def authenticate(self, username: str, password: str, client_ip: str | None = None,
                      user_agent: str | None = None) -> dict[str, Any]:
         """Verify credentials. Raises AuthError. Returns the user row on success."""
@@ -258,10 +272,7 @@ class AuthService:
             self._history(uname, row["id"], client_ip, user_agent, False, "locked")
             raise AuthError("locked", int(row["locked_until"] - now) + 1)
         if not self._verify(row["password_hash"], password or ""):
-            failed = row["failed_attempts"] + 1
-            locked_until = now + self.cfg.lockout_seconds if failed >= self.cfg.max_failed_attempts else None
-            self.db.execute("UPDATE users SET failed_attempts = ?, locked_until = ? WHERE id = ?",
-                            (0 if locked_until else failed, locked_until, row["id"]))
+            locked_until = self._record_failure(row["id"], now)
             self._history(uname, row["id"], client_ip, user_agent, False, "locked" if locked_until else "bad_credentials")
             raise AuthError("locked" if locked_until else "bad_credentials",
                             self.cfg.lockout_seconds if locked_until else 0)
@@ -300,10 +311,7 @@ class AuthService:
             self._history(row["username"], user_id, client_ip, user_agent, False, "disabled")
             raise AuthError("disabled")
         if not ok:
-            failed = row["failed_attempts"] + 1
-            locked_until = now + self.cfg.lockout_seconds if failed >= self.cfg.max_failed_attempts else None
-            self.db.execute("UPDATE users SET failed_attempts = ?, locked_until = ? WHERE id = ?",
-                            (0 if locked_until else failed, locked_until, user_id))
+            locked_until = self._record_failure(user_id, now)
             self._history(row["username"], user_id, client_ip, user_agent, False, "locked" if locked_until else "bad_2fa")
             raise AuthError("locked" if locked_until else "bad_2fa", self.cfg.lockout_seconds if locked_until else 0)
         self.db.execute("UPDATE users SET failed_attempts = 0, locked_until = NULL, last_login = ? WHERE id = ?", (now, user_id))
@@ -375,6 +383,8 @@ class AuthService:
         if now - self._last_touch.get(row["sid"], 0) > 60:  # limit writes: refresh idle timer once a minute
             self.db.execute("UPDATE sessions SET last_seen = ? WHERE id = ?", (now, row["sid"]))
             self._last_touch[row["sid"]] = now
+            if len(self._last_touch) > LAST_TOUCH_MAX:
+                self._prune_last_touch(now)
         return self._principal(row, "session", session_id=row["sid"], csrf_hash=row["csrf_hash"])
 
     @staticmethod
@@ -402,7 +412,13 @@ class AuthService:
             params.append(user_id)
         return self.db.query(sql + " ORDER BY s.last_seen DESC", params)
 
+    def _prune_last_touch(self, now: float) -> None:
+        """Forget refresh times older than the idle timeout: such a session is expired or will be written anyway."""
+        for sid in [k for k, t in self._last_touch.items() if now - t > self.cfg.session_idle_seconds]:
+            del self._last_touch[sid]
+
     def purge_sessions(self) -> int:
+        self._prune_last_touch(time.time())
         cutoff = time.time() - 7 * 86400
         return self.db.execute("DELETE FROM sessions WHERE (revoked = 1 OR expires_at < ?) AND last_seen < ?",
                                (time.time(), cutoff))

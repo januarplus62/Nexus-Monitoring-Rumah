@@ -6,14 +6,13 @@ import logging
 import os
 import socket
 import stat
-import sys
 import threading
 import time
 from pathlib import Path
 
 import httpx
 import pytest
-from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from fastapi.testclient import TestClient
 
@@ -21,7 +20,7 @@ from core.commands import CommandResult
 from nexus_remote import cloudflare_tunnel, wireguard_config as wgc, zerotier_central
 from nexus_remote.base import CONNECTED, FAIL, PASS, WARNING, AdapterStatus
 from nexus_remote.cloudflare_tunnel import CloudflaredSupervisor, TunnelTokenError, check_ingress, parse_token
-from nexus_remote.zerotier_central import CentralError, ZeroTierCentral, normalize_member
+from nexus_remote.zerotier_central import CentralError, ZeroTierCentral
 from security.cf_access import AccessError, AccessVerifier, CloudflarePolicy
 from security.proxy import ProxyActivity, TrustedProxyMiddleware
 from tests.conftest import ADMIN_PASSWORD, login

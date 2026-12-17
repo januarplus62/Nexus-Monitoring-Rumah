@@ -379,3 +379,39 @@ def test_auth_status_reports_idle_logout_time(settings):
     with TestClient(app) as client:
         st = client.get("/api/auth/status").json()
         assert st["idle_logout_seconds"] == app.state.auth.cfg.session_idle_seconds == 1800
+
+
+# ------------------------------------------------------------------ regressions (scan findings 8, 9)
+def test_parallel_failed_attempt_is_not_lost(auth, monkeypatch):
+    """Another wrong attempt finishing during the (slow) Argon2 check must still count toward the lockout."""
+    auth.create_user("racer", "Correct-Horse-42!", "viewer")
+    real_verify = auth._verify
+
+    def verify_while_another_attempt_fails(stored, password):
+        auth.db.execute("UPDATE users SET failed_attempts = failed_attempts + 1 WHERE username = 'racer'")
+        return real_verify(stored, password)
+    monkeypatch.setattr(auth, "_verify", verify_while_another_attempt_fails)
+    with pytest.raises(AuthError) as e:
+        auth.authenticate("racer", "wrong-password-1", "10.0.0.1")
+    assert e.value.reason == "bad_credentials"
+    assert auth.db.query_one("SELECT failed_attempts FROM users WHERE username = 'racer'")["failed_attempts"] == 2
+    with pytest.raises(AuthError) as e:                     # 3rd failure (max_failed_attempts=3) locks
+        auth.authenticate("racer", "wrong-password-2", "10.0.0.1")
+    assert e.value.reason == "locked"
+    row = auth.db.query_one("SELECT failed_attempts, locked_until FROM users WHERE username = 'racer'")
+    assert row["failed_attempts"] == 0 and row["locked_until"] > time.time()
+
+
+def test_session_touch_cache_is_bounded(auth, monkeypatch):
+    from security import authentication
+    monkeypatch.setattr(authentication, "LAST_TOUCH_MAX", 5)
+    auth.create_user("toucher", "Correct-Horse-42!", "viewer")
+    uid = auth.db.query_one("SELECT id FROM users WHERE username = 'toucher'")["id"]
+    old = time.time() - auth.cfg.session_idle_seconds - 10
+    auth._last_touch.update({-i: old for i in range(1, 50)})           # long-gone sessions
+    token, _, sid = auth.create_session(uid, "10.0.0.1", "ua")
+    assert auth.resolve_session(token) is not None
+    assert sid in auth._last_touch and len(auth._last_touch) <= 5
+    auth._last_touch.update({-i: old for i in range(1, 50)})
+    auth.purge_sessions()
+    assert set(auth._last_touch) == {sid}

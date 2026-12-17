@@ -27,6 +27,7 @@ from urllib.parse import urljoin, urlsplit, urlunsplit
 
 import httpx
 
+from core import xml_safe
 from core.http import client as http_client
 
 USER_AGENT = "NEXUS-News/1 (RSS reader; headlines and links only)"
@@ -255,7 +256,9 @@ def parse_feed(body: bytes, base_url: str = "") -> list[Item]:
     if re.search(r"<!ENTITY", head, re.I) or re.search(rb"<!ENTITY", body, re.I):
         raise FeedError("feed berisi deklarasi ENTITY (ditolak demi keamanan)")
     try:
-        root = ET.fromstring(body)  # nosec B314 - no <!ENTITY> (checked above), size capped, no external fetches
+        root = xml_safe.fromstring(body)        # entity scan in the document's own encoding (UTF-16 too)
+    except xml_safe.EntityDeclared:
+        raise FeedError("feed berisi deklarasi ENTITY (ditolak demi keamanan)") from None
     except ET.ParseError as exc:
         snippet = head.lstrip()[:15].lower()
         hint = " (yang diterima halaman HTML, bukan RSS)" if snippet.startswith(("<!doctype html", "<html")) else ""

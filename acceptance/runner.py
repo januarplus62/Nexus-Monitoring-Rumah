@@ -614,7 +614,7 @@ class Suite:
             try:
                 r = await asyncio.to_thread(httpx.get, t.rstrip("/") + "/api/health", timeout=5)
                 answers[t] = bool(r.status_code == 200 and r.headers.get("x-nexus-instance"))
-            except httpx.HTTPError as exc:
+            except httpx.HTTPError:
                 answers[t] = False
         # sub-tests about the instance's own proxy listener / its own traffic only describe the isolated test
         # instance (which has no listener); the real path (serve -> installed service) is checked right here

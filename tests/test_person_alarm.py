@@ -3,7 +3,6 @@ import asyncio
 import json
 import time
 
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 

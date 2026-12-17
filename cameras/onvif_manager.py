@@ -20,6 +20,7 @@ from typing import Any
 from urllib.parse import unquote, urlparse
 
 import httpx
+from core import xml_safe
 from core.http import client as http_client
 
 log = logging.getLogger("nexus.onvif")
@@ -154,7 +155,9 @@ def parse_xml(text: str) -> ET.Element:
     if len(text) > MAX_SOAP or "<!DOCTYPE" in text[:2000] or "<!ENTITY" in text[:2000]:
         raise OnvifError("rejected SOAP response (too large or contains DTD)")
     try:
-        return ET.fromstring(text)
+        return xml_safe.fromstring(text)        # also catches a DTD hidden behind a long leading comment
+    except xml_safe.EntityDeclared:
+        raise OnvifError("rejected SOAP response (contains entity declarations)") from None
     except ET.ParseError as exc:
         raise OnvifError(f"invalid SOAP XML: {exc}") from exc
 

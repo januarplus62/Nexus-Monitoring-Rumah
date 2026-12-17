@@ -1,6 +1,5 @@
 """Acceptance runner plumbing (the checks themselves run against the real host: python -m acceptance.runner)."""
 import json
-import time
 
 import pytest
 import yaml

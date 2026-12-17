@@ -24,6 +24,7 @@ from typing import Any
 
 import httpx
 
+from core import xml_safe
 from core.http import client as http_client
 
 USER_AGENT = "NEXUS-Network/1 (self-hosted network monitoring dashboard; weather module)"
@@ -83,7 +84,9 @@ def safe_xml(body: bytes):
     if re.search(rb"<!ENTITY", body, re.I):
         raise ProviderError("XML berisi deklarasi ENTITY (ditolak)")
     try:
-        return ET.fromstring(body)  # nosec B314 - no <!ENTITY> (checked above), size capped, no external fetches
+        return xml_safe.fromstring(body)        # entity scan in the document's own encoding (UTF-16 too)
+    except xml_safe.EntityDeclared:
+        raise ProviderError("XML berisi deklarasi ENTITY (ditolak)") from None
     except ET.ParseError as exc:
         raise ProviderError(f"XML tidak valid: {exc}") from None
 
