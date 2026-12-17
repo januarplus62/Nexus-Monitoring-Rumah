@@ -171,10 +171,21 @@ async def set_webhook(request: Request, body: WebhookIn) -> dict[str, Any]:
     return {"stored": True, "url_hint": hint, "signed": bool(body.signing_secret)}
 
 
+@router.put("/notifications/channels/email/password", dependencies=[Depends(require("system.manage"))])
+async def set_email_password(request: Request, body: SecretIn) -> dict[str, Any]:
+    """SMTP password (stored encrypted in the SecretStore, never returned)."""
+    if any(c in body.value for c in "\r\n\x00"):
+        raise HTTPException(400, "password must not contain line breaks")
+    await asyncio.to_thread(request.app.state.secrets.set, SECRET_NAMES["email"], body.value)
+    await audit_request(request, "notifications.email_password")
+    return {"stored": True}
+
+
 @router.delete("/notifications/channels/{channel}", dependencies=[Depends(require("system.manage"))])
-async def delete_channel_secret(request: Request, channel: Literal["telegram", "webhook"]) -> dict[str, Any]:
+async def delete_channel_secret(request: Request, channel: Literal["telegram", "webhook", "email"]) -> dict[str, Any]:
     secrets = request.app.state.secrets
-    names = [SECRET_NAMES["telegram"]] if channel == "telegram" else [SECRET_NAMES["webhook"], SECRET_NAMES["webhook_signing"]]
+    names = {"telegram": [SECRET_NAMES["telegram"]], "email": [SECRET_NAMES["email"]],
+             "webhook": [SECRET_NAMES["webhook"], SECRET_NAMES["webhook_signing"]]}[channel]
     removed = [n for n in names if await asyncio.to_thread(secrets.delete, n)]
     await _call(_nm(request).update_settings, {"channels": {channel: {"enabled": False}}})
     await audit_request(request, f"notifications.{channel}_removed")
@@ -182,7 +193,7 @@ async def delete_channel_secret(request: Request, channel: Literal["telegram", "
 
 
 @router.post("/notifications/channels/{channel}/test", dependencies=[Depends(require("system.manage"))])
-async def test_channel(request: Request, channel: Literal["telegram", "webhook"]) -> dict[str, Any]:
+async def test_channel(request: Request, channel: Literal["telegram", "webhook", "email"]) -> dict[str, Any]:
     result = await _nm(request).send_test(channel)
     await audit_request(request, f"notifications.{channel}_test", detail={"ok": result["ok"]}, success=result["ok"])
     return result

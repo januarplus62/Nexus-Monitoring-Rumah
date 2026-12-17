@@ -31,6 +31,11 @@ CATEGORIES: dict[str, tuple[str, int | None]] = {
     "server.health": ("Server: disk / memori / beban", None),
     "server.recovery": ("Server: gangguan & pemulihan otomatis", None),
     "security.login": ("Login mencurigakan", None),
+    "security.ssh": ("Server: brute-force, login root / login SSH baru", None),
+    "security.ports": ("Server: port baru terbuka / port scan", None),
+    "security.firewall": ("Server: firewall (UFW) / Fail2ban", None),
+    "security.integrity": ("Server: perubahan konfigurasi SSH, file sistem, user, sudo, service", None),
+    "security.network": ("Server: koneksi mencurigakan / lonjakan koneksi / proses berat", None),
     "weather.alert": ("Peringatan dini cuaca BMKG di lokasi NEXUS", None),
 }
 
@@ -49,6 +54,9 @@ class Alert:
     source: str
     dedup_key: str | None = None
     detail: dict[str, Any] = field(default_factory=dict)
+    # False: stored and shown in NEXUS only, not queued for Telegram/webhook/email (e.g. an SSH event the separate
+    # /opt/nexus-security monitor already sends to Telegram itself)
+    external: bool = True
 
     def __post_init__(self) -> None:
         if self.category not in CATEGORIES:

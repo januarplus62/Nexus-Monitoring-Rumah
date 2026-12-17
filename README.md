@@ -45,12 +45,13 @@ sebagai aplikasi/PWA) · systemd.
 | **Wi-Fi** | Sinyal, kanal, bitrate koneksi server dan daftar jaringan di sekitar |
 | **CCTV** | ONVIF/RTSP (H.264 & H.265), kredensial massal terenkripsi, live view lewat server, Video Wall, mode NOC/TV |
 | **Deteksi & Alarm Orang** | YOLOX-tiny di CPU server: kotak di sekitar orang, dan alarm + album foto ke Telegram pada jam yang diatur |
-| **Notifikasi** | Notification Center, aturan per kategori, kanal Telegram dan webhook, bot Telegram dengan perintah (/laporan, /speedtest, /wifi, …) |
+| **Notifikasi** | Notification Center, aturan per kategori, kanal Telegram, webhook dan e-mail (SMTP), bot Telegram dengan perintah (/laporan, /speedtest, /wifi, …) |
 | **Laporan** | PDF / Excel / CSV dari riwayat database, laporan otomatis harian/mingguan ke Telegram |
 | **Berita Indonesia** | Agregator RSS 15 portal berita, kategori otomatis, breaking news ticker, pemantauan sumber |
 | **Lokasi & Cuaca** | Cuaca real-time (Open-Meteo), prakiraan BMKG per desa, peringatan dini BMKG, peta Leaflet/OSM |
 | **Remote Access** | Tailscale (utama), ZeroTier, WireGuard, Cloudflare Tunnel, HTTPS langsung, dengan pemeriksaan kesehatan tiap jalur |
 | **Keamanan** | Argon2id, sesi + CSRF, peran/hak akses, 2FA TOTP, rate limit, audit log, secret AES-256-GCM, Firewall Management |
+| **Keamanan Server** | Pantau SSH (brute-force, login root, IP baru), port terbuka, port scan, UFW, Fail2ban, koneksi, proses berat, integritas file, user/sudo, auditd/AIDE, checklist hardening — hanya memantau |
 | **Operasional** | systemd + watchdog, auto recovery, backup terverifikasi, System Health, logout otomatis setelah 30 menit tidak aktif |
 
 ---
@@ -289,6 +290,14 @@ sudo scripts/install-firewall-helper.sh
 Perintah ini memasang helper root kecil (`nexus-fw`) agar NEXUS bisa memblokir perangkat dari server. Penjelasan
 lengkapnya ada di [docs/FIREWALL.md](docs/FIREWALL.md).
 
+### Langkah 7 (opsional) — Keamanan Server
+```bash
+sudo scripts/install-security-helper.sh          # helper baca-saja nexus-sec (log SSH, UFW, Fail2ban, port)
+scripts/install-auditd-aide.sh --plan            # lihat rencana auditd + AIDE, lalu: sudo … --apply
+```
+Keduanya tidak mengubah sshd, UFW atau Fail2ban. Penjelasan lengkap ada di
+[docs/SERVER_SECURITY.md](docs/SERVER_SECURITY.md).
+
 ---
 
 ## Tutorial penggunaan pertama
@@ -344,8 +353,9 @@ Urutan yang disarankan setelah login pertama:
 | Traffic Monitoring | Grafik traffic interface server | — |
 | Remote Access Center | Jalur akses jarak jauh dan pemeriksaannya | [REMOTE_ACCESS](docs/REMOTE_ACCESS.md) |
 | Security Center | Pengguna, audit log, riwayat login | [SECURITY](docs/SECURITY.md) |
+| Keamanan Server | SSH, port, port scan, UFW/Fail2ban, koneksi, integritas, hardening (hanya memantau) | [SERVER_SECURITY](docs/SERVER_SECURITY.md) |
 | Firewall Management | Blokir perangkat ke/dari server (dengan konfirmasi otomatis-batal) | [FIREWALL](docs/FIREWALL.md) |
-| Notification Center | Notifikasi, aturan, kanal Telegram/webhook | [NOTIFICATIONS](docs/NOTIFICATIONS.md) |
+| Notification Center | Notifikasi, aturan, kanal Telegram/webhook/e-mail | [NOTIFICATIONS](docs/NOTIFICATIONS.md) |
 | Reports | Export PDF/Excel/CSV, laporan otomatis | [REPORTS](docs/REPORTS.md) |
 | Settings & Akun | Password, 2FA, preferensi | [SECURITY](docs/SECURITY.md) |
 | System Health | CPU, memori, disk, modul, database, auto recovery | [TROUBLESHOOTING](docs/TROUBLESHOOTING.md) |
@@ -490,7 +500,7 @@ tiruan. Panduan lengkapnya ada di [docs/TESTING.md](docs/TESTING.md).
 
 ## Dokumentasi lanjutan
 [INSTALLATION](docs/INSTALLATION.md) · [DASHBOARD & Android](docs/DASHBOARD.md) · [TAILSCALE](docs/TAILSCALE.md) ·
-[REMOTE_ACCESS](docs/REMOTE_ACCESS.md) · [SECURITY](docs/SECURITY.md) · [FIREWALL](docs/FIREWALL.md) ·
+[REMOTE_ACCESS](docs/REMOTE_ACCESS.md) · [SECURITY](docs/SECURITY.md) · [SERVER_SECURITY](docs/SERVER_SECURITY.md) · [FIREWALL](docs/FIREWALL.md) ·
 [NOTIFICATIONS](docs/NOTIFICATIONS.md) · [REPORTS](docs/REPORTS.md) · [ALARM](docs/ALARM.md) · [NEWS](docs/NEWS.md) ·
 [WEATHER](docs/WEATHER.md) · [BACKUP_RECOVERY](docs/BACKUP_RECOVERY.md) · [TROUBLESHOOTING](docs/TROUBLESHOOTING.md) ·
 [TESTING](docs/TESTING.md)
@@ -517,6 +527,8 @@ tiruan. Panduan lengkapnya ada di [docs/TESTING.md](docs/TESTING.md).
 - **Berita:** situs yang menolak permintaan otomatis (HTTP 403) ditandai offline dan tidak dipaksa.
 - **Subnet routing** (akses langsung ke LAN dari tailnet) sengaja tidak diaktifkan.
 - **Database:** SQLite tidak dienkripsi penuh. Yang dienkripsi per kolom adalah secret-nya.
+- **Keamanan Server** hanya memantau: tidak mengubah sshd/UFW/Fail2ban dan tidak memblokir IP. Tanpa helper
+  `nexus-sec`, brute-force dan port scan tidak terdeteksi oleh NEXUS (lihat [SERVER_SECURITY](docs/SERVER_SECURITY.md)).
 
 ---
 

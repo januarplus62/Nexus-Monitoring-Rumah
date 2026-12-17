@@ -33,6 +33,10 @@ HISTORY_TABLES = {
     "connection_tests": "ts",
     "notification_deliveries": "created_at",
     "recovery_events": "ts",
+    "serversec_ssh_events": "ts",
+    "serversec_events": "ts",
+    "serversec_bans": "ts",
+    "serversec_conn_samples": "ts",
 }
 AUDIT_MIN_RETENTION_DAYS = 365
 

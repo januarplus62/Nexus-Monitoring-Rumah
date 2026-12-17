@@ -16,7 +16,7 @@ log = logging.getLogger("nexus.websocket")
 MAX_CLIENTS = 50
 SEND_TIMEOUT = 5.0
 REVALIDATE_SECONDS = 60
-RESTRICTED_PREFIXES = {"security.": "audit.view"}  # topic prefix -> permission needed to receive it
+RESTRICTED_PREFIXES = {"security.": "audit.view", "serversec.": "audit.view"}  # topic prefix -> permission needed to receive it
 
 
 class WebSocketHub:

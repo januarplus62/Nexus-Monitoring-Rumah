@@ -64,6 +64,12 @@ weather:
   bmkg_minutes: 60      # BMKG desa/kelurahan forecast (30-720; BMKG updates it twice a day)
   alerts_minutes: 10    # BMKG early warnings (CAP nowcast) (5-60)
 
+# Keamanan Server (docs/SERVER_SECURITY.md) — monitor only, never changes sshd/UFW/Fail2ban
+server_security:
+  enabled: 1                                            # 0 = off
+  socket: /run/nexus-sec/nexus-sec.sock                 # read-only root helper (scripts/install-security-helper.sh)
+  status_json: /opt/nexus-security/reports/status.json  # summary written by /opt/nexus-security every minute
+
 # Multi Remote Access Engine (observation only; never changes VPN/system configuration)
 remote:
   check_interval: 120   # seconds between status checks of all methods (0 = manual only)

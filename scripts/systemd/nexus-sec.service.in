@@ -1,0 +1,43 @@
+# NEXUS server security helper — rendered by scripts/install-security-helper.sh (@...@ placeholders are replaced at install time)
+[Unit]
+Description=NEXUS server security helper (read-only: SSH log, ports, UFW/Fail2ban status, file hashes)
+Documentation=file://@INSTALL_DIR@/docs/SERVER_SECURITY.md
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I /usr/local/lib/nexus-sec/nexus_sec.py --socket /run/nexus-sec/nexus-sec.sock --allow-user @USER@ --group @GROUP@
+RuntimeDirectory=nexus-sec
+RuntimeDirectoryMode=0750
+Restart=on-failure
+RestartSec=3
+# root, read-only. Capabilities: read any file/journal (DAC_READ_SEARCH), process names per socket for ss -p
+# (SYS_PTRACE: read /proc/<pid>/fd of other users), read the firewall for "ufw status" (NET_ADMIN), socket group (CHOWN)
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE CAP_NET_ADMIN CAP_CHOWN
+NoNewPrivileges=yes
+ProtectSystem=strict
+# "ufw status" takes this lock (created by ufw.service at boot); nothing else is writable
+ReadWritePaths=-/run/ufw.lock -/run/xtables.lock
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+IPAddressDeny=any
+MemoryMax=256M
+CPUQuota=50%
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

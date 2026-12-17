@@ -64,33 +64,36 @@ def normalize_target(target_type: str, target: str) -> str:
 
 
 class HelperClient:
-    def __init__(self, socket_path: str = DEFAULT_SOCKET, timeout: float = 30.0) -> None:
+    def __init__(self, socket_path: str = DEFAULT_SOCKET, timeout: float = 30.0,
+                 label: str = "firewall helper (nexus-fw.service)", limit: int = 4 * 1024 * 1024) -> None:
         self.socket_path = socket_path
         self.timeout = timeout
+        self.label = label
+        self.limit = limit
 
     def installed(self) -> bool:
         return Path(self.socket_path).exists()
 
     async def request(self, payload: dict[str, Any]) -> dict[str, Any]:
         if not self.installed():
-            raise HelperUnavailable("firewall helper (nexus-fw.service) is not installed or not running")
+            raise HelperUnavailable(f"{self.label} is not installed or not running")
         try:
-            reader, writer = await asyncio.wait_for(asyncio.open_unix_connection(self.socket_path, limit=4 * 1024 * 1024),
+            reader, writer = await asyncio.wait_for(asyncio.open_unix_connection(self.socket_path, limit=self.limit),
                                                     self.timeout)
         except (OSError, asyncio.TimeoutError) as exc:
-            raise HelperUnavailable(f"cannot reach the firewall helper: {type(exc).__name__}: {exc}") from None
+            raise HelperUnavailable(f"cannot reach the {self.label}: {type(exc).__name__}: {exc}") from None
         try:
             writer.write(json.dumps(payload).encode() + b"\n")
             await writer.drain()
             line = await asyncio.wait_for(reader.readline(), self.timeout)
-        except (OSError, asyncio.TimeoutError) as exc:
-            raise HelperUnavailable(f"firewall helper did not answer: {type(exc).__name__}") from None
+        except (OSError, asyncio.TimeoutError, ValueError) as exc:   # ValueError: answer over the limit
+            raise HelperUnavailable(f"{self.label} did not answer: {type(exc).__name__}") from None
         finally:
             writer.close()
         try:
             return json.loads(line)
         except ValueError:
-            raise HelperUnavailable("firewall helper sent an invalid answer") from None
+            raise HelperUnavailable(f"{self.label} sent an invalid answer") from None
 
 
 class FirewallManager:

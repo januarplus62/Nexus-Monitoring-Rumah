@@ -4,7 +4,7 @@
 * Stateful checks: server disk/memory/load over several health samples, and repeated failed logins.
 * Repeats of the same alert inside the cool-down are folded into one row (repeat_count, last_ts).
 * Read/unread state, history, severity filters for the dashboard.
-* External delivery (Telegram / webhook) through a persistent queue with retries, a per-channel
+* External delivery (Telegram / webhook / e-mail) through a persistent queue with retries, a per-channel
   rate limit and digests when many alerts are due at once. Secrets come from the SecretStore at send
   time and are never stored in settings, logs or API output.
 """
@@ -24,8 +24,9 @@ import httpx
 from core.event_manager import Event
 from database.database import Database
 from database.models import SettingsRepo
-from notifications.channels import (CHANNELS, SECRET_NAMES, ChannelError, SendResult, TelegramChannel,
-                                    WebhookChannel, format_digest, format_text, valid_chat_id)
+from notifications.channels import (CHANNELS, SECRET_NAMES, ChannelError, EmailChannel, SendResult, TelegramChannel,
+                                    WebhookChannel, format_digest, format_text, valid_chat_id,
+                                    validate_email_settings)
 from notifications.rules import CATEGORIES, SEVERITIES, SEVERITY_RANK, Alert, rule_for
 
 log = logging.getLogger("nexus.notifications")
@@ -47,6 +48,8 @@ DEFAULTS: dict[str, Any] = {
     "channels": {
         "telegram": {"enabled": False, "chat_id": "", "min_severity": "warning", "categories": []},
         "webhook": {"enabled": False, "min_severity": "warning", "categories": []},
+        "email": {"enabled": False, "min_severity": "warning", "categories": [], "smtp_host": "", "smtp_port": 587,
+                  "security": "starttls", "username": "", "from_addr": "", "to": []},
     },
 }
 LIMITS = {
@@ -122,7 +125,33 @@ def validate_settings(raw: dict[str, Any], current: dict[str, Any] | None = None
                 if chat and not valid_chat_id(chat):
                     raise NotificationError("channels.telegram.chat_id must be a number or @channelname")
                 ch["chat_id"] = chat
+            if name == "email":
+                _email_fields(ch, cfg)
     return out
+
+
+def _email_fields(ch: dict[str, Any], cfg: dict[str, Any]) -> None:
+    for key in ("smtp_host", "security", "username", "from_addr"):
+        if key in cfg:
+            if not isinstance(cfg[key], str):
+                raise NotificationError(f"channels.email.{key} must be text")
+            ch[key] = cfg[key].strip()
+    if "smtp_port" in cfg:
+        ch["smtp_port"] = cfg["smtp_port"]
+    if "to" in cfg:
+        to = cfg["to"]
+        if isinstance(to, str):
+            to = [t for t in (x.strip() for x in to.replace(";", ",").split(",")) if t]
+        if not isinstance(to, list) or not all(isinstance(t, str) for t in to):
+            raise NotificationError("channels.email.to must be a list of e-mail addresses")
+        ch["to"] = [t.strip() for t in to]
+    # an unconfigured (empty) e-mail section is allowed; once a host is given everything must be valid
+    if ch["smtp_host"] or ch["enabled"]:
+        try:
+            validate_email_settings(ch["smtp_host"], ch["smtp_port"], ch["security"], ch["username"],
+                                    ch["from_addr"], ch["to"])
+        except ValueError as exc:
+            raise NotificationError(f"channels.email: {exc}") from None
 
 
 def _row(r: dict[str, Any]) -> dict[str, Any]:
@@ -146,6 +175,7 @@ class NotificationManager:
         self.settings_repo = SettingsRepo(db)
         self.hostname = hostname or socket.gethostname()
         self.transport = transport              # tests inject httpx.MockTransport
+        self.smtp_factory = None                # tests inject a fake SMTP connection
         self.photo_resolver: Callable[[str], Any] | None = None   # person alarm photos (set by the app)
         self.clock = clock
         self.engine = None
@@ -194,6 +224,7 @@ class NotificationManager:
         s["channels"]["webhook"]["signing_secret_set"] = SECRET_NAMES["webhook_signing"] in names
         hint = self.settings_repo.get("notifications.webhook_hint")
         s["channels"]["webhook"]["url_hint"] = hint if s["channels"]["webhook"]["url_set"] else None
+        s["channels"]["email"]["password_set"] = SECRET_NAMES["email"] in names
         return s
 
     # ------------------------------------------------------------ event intake
@@ -250,7 +281,7 @@ class NotificationManager:
                 " VALUES (?,?,?,?,?,?,?,?,?)",
                 (now, alert.category, alert.severity, alert.title, alert.message, alert.source, alert.dedup_key,
                  json.dumps(alert.detail, default=str), now)).lastrowid
-            for ch in CHANNELS:
+            for ch in CHANNELS if alert.external else ():
                 cfg = s["channels"][ch]
                 if (cfg["enabled"] and self._configured(ch, cfg) and SEVERITY_RANK[alert.severity] >= SEVERITY_RANK[cfg["min_severity"]]
                         and (not cfg["categories"] or alert.category in cfg["categories"])):
@@ -394,6 +425,8 @@ class NotificationManager:
         """An enabled channel without its secret (or chat id) is not queued: nothing could ever be delivered."""
         if name == "telegram":
             return bool(cfg.get("chat_id")) and self.secrets.get(SECRET_NAMES["telegram"]) is not None
+        if name == "email":
+            return bool(cfg.get("smtp_host") and cfg.get("from_addr") and cfg.get("to"))
         return self.secrets.get(SECRET_NAMES["webhook"]) is not None
 
     def channel(self, name: str):
@@ -413,6 +446,18 @@ class NotificationManager:
                 raise ChannelError("webhook URL is not configured", retry=False)
             try:
                 return WebhookChannel(url, self.secrets.get(SECRET_NAMES["webhook_signing"]), transport=self.transport)
+            except ValueError as exc:
+                raise ChannelError(str(exc), retry=False) from None
+        if name == "email":
+            if not cfg["smtp_host"] or not cfg["from_addr"] or not cfg["to"]:
+                raise ChannelError("e-mail is not configured (SMTP host, sender and recipients are required)",
+                                   retry=False)
+            password = self.secrets.get(SECRET_NAMES["email"])
+            if cfg["username"] and not password:
+                raise ChannelError("e-mail: SMTP password is not set", retry=False)
+            try:
+                return EmailChannel(cfg["smtp_host"], cfg["smtp_port"], cfg["security"], cfg["username"], password,
+                                    cfg["from_addr"], cfg["to"], smtp_factory=self.smtp_factory)
             except ValueError as exc:
                 raise ChannelError(str(exc), retry=False) from None
         raise ChannelError(f"unknown channel {name}", retry=False)
@@ -440,7 +485,7 @@ class NotificationManager:
             photo = await asyncio.to_thread(self._photo, items[0])
             if photo:
                 return await ch.send_photo(photo, text)
-        if name == "webhook":
+        if name in ("webhook", "email"):
             return await ch.send(text, items, self.hostname)
         return await ch.send(text)
 

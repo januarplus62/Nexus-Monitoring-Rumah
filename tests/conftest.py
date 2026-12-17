@@ -30,7 +30,10 @@ def settings(tmp_path: Path) -> Settings:
         extra={"security": {"argon2_time_cost": 1, "argon2_memory_mib": 8},
                "remote": {"check_interval": 0},    # no background VPN/tunnel commands during tests
                "news": {"enabled": 0},              # no background RSS fetches from the internet during tests
-               "weather": {"enabled": 0}},          # no background weather/BMKG requests during tests
+               "weather": {"enabled": 0},           # no background weather/BMKG requests during tests
+               # no background reads of this machine's sockets, /proc, /etc and /opt/nexus-security during tests
+               "server_security": {"enabled": 0, "socket": str(tmp_path / "nexus-sec.sock"),
+                                   "status_json": str(tmp_path / "status.json")}},
     )
     s.ensure_dirs()
     return s

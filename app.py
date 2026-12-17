@@ -19,7 +19,7 @@ from pathlib import Path
 from fastapi import FastAPI
 
 from api import (auth_api, cameras_api, firewall_api, monitoring_api, news_api, notifications_api, remote_api,
-                 remote_setup_api, weather_api,
+                 remote_setup_api, server_security_api, weather_api,
                  alarm_api, reports_api, routes, uptime_api)
 from api.websocket import WebSocketHub, build_router
 from cameras.camera_manager import CameraManager
@@ -40,6 +40,8 @@ from monitoring.uptime import UptimeRollup
 from monitoring.speedtest import run_speedtest
 from news.aggregator import NewsAggregator
 from weather.service import WeatherService
+from server_security.monitor import (DEFAULT_SOCKET as DEFAULT_SEC_SOCKET, DEFAULT_STATUS_JSON,
+                                     ServerSecurityMonitor)
 from monitoring.device_manager import DeviceManager
 from monitoring.network_scanner import NetworkScanner
 from monitoring.ping_monitor import PingMonitor
@@ -150,6 +152,17 @@ def weather_options(settings: Settings) -> dict:
     """weather: Open-Meteo refresh 10-15 min, BMKG forecast 30-720 min, BMKG warnings 5-60 min, enabled 0/1."""
     return _section(settings, "weather", {"enabled": 1, "interval_minutes": 10, "bmkg_minutes": 60, "alerts_minutes": 10},
                     (("enabled", 0, 1), ("interval_minutes", 10, 15), ("bmkg_minutes", 30, 720), ("alerts_minutes", 5, 60)))
+
+
+def server_security_options(settings: Settings) -> dict:
+    """server_security: enabled 0/1, socket of the read-only nexus-sec helper, /opt/nexus-security status.json."""
+    opts = _section(settings, "server_security",
+                    {"enabled": 1, "socket": DEFAULT_SEC_SOCKET, "status_json": DEFAULT_STATUS_JSON},
+                    (("enabled", 0, 1),))
+    for key in ("socket", "status_json"):
+        if not isinstance(opts[key], str) or not opts[key].startswith("/"):
+            raise ConfigError(f"server_security.{key} must be an absolute path")
+    return opts
 
 
 def remote_options(settings: Settings) -> dict:
@@ -363,6 +376,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                              bmkg_interval=wo["bmkg_minutes"] * 60, alerts_interval=wo["alerts_minutes"] * 60,
                              enabled=bool(wo["enabled"]), notify=notifications.notify)
     engine.register_module(weather)
+    so = server_security_options(settings)
+    server_security = ServerSecurityMonitor(
+        engine.db, HelperClient(so["socket"], timeout=45.0, label="security helper (nexus-sec.service)",
+                                limit=8 * 1024 * 1024),
+        status_path=so["status_json"], notify=notifications.notify, enabled=bool(so["enabled"]))
+    engine.register_module(server_security)
     device_janitor = DeviceJanitor(engine.db, engine.app_settings, device_manager, audit=AuditLog(engine.db).record)
     engine.register_module(device_janitor)
     # a camera check result proves its state for at most this long (3 missed checks + slack)
@@ -413,6 +432,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.telegram_bot = telegram_bot
     app.state.news = news
     app.state.weather = weather
+    app.state.server_security = server_security
     app.state.remote_manager = remote_manager
     app.state.secrets = secrets
     app.state.wireguard = WireGuardSetup(engine.db, secrets, cipher, settings.data_dir)
@@ -454,6 +474,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(uptime_api.router)
     app.include_router(news_api.router)
     app.include_router(weather_api.router)
+    app.include_router(server_security_api.router)
     app.include_router(remote_setup_api.router)     # specific paths before remote_api's /{method}
     app.include_router(remote_api.router)
     app.include_router(build_router(hub))

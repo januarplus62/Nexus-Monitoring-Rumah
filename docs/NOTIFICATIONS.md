@@ -29,6 +29,7 @@ Notifikasi dibuat **hanya dari kejadian nyata** yang diterbitkan modul NEXUS (ti
 |---|---|
 | Telegram | Bot API `https://api.telegram.org/bot<token>/sendMessage`, teks biasa (tanpa parse_mode). Token diverifikasi dengan `getMe` sebelum disimpan. |
 | Webhook | `POST` JSON (`text`, `notifications[]`). https:// wajib kecuali ke IP privat/loopback/100.64.0.0/10. Redirect tidak diikuti. Opsional `X-Nexus-Signature: sha256=HMAC(secret, "<X-Nexus-Timestamp>.<body>")`. |
+| E-mail | SMTP dengan STARTTLS atau SSL/TLS (sertifikat diverifikasi); tanpa TLS hanya ke relay di IP privat. Pengirim, maks. 10 penerima. Password SMTP disimpan di SecretStore (`password_set`). |
 
 - Token bot, URL webhook (sering berisi token) dan signing secret disimpan terenkripsi (SecretStore, AES-256-GCM);
   API hanya mengembalikan `token_set` / host URL. Pesan error dibersihkan dari token/URL sebelum dicatat.
@@ -58,7 +59,7 @@ Semua tindakan tercatat di tabel `recovery_events` dan log.
 | `GET /api/notifications` (`unread`, `severity`, `category`, `before_id`, `limit`), `GET /api/notifications/summary` | view (+audit.view untuk security) |
 | `POST /api/notifications/read` `{ids?, read}` | notifications.manage |
 | `GET/PUT /api/notifications/settings` | system.manage |
-| `PUT /api/notifications/channels/telegram/token`, `PUT /api/notifications/channels/webhook`, `DELETE /api/notifications/channels/{ch}`, `POST …/{ch}/test`, `GET /api/notifications/deliveries` | system.manage |
+| `PUT /api/notifications/channels/telegram/token`, `PUT /api/notifications/channels/webhook`, `PUT /api/notifications/channels/email/password`, `DELETE /api/notifications/channels/{ch}`, `POST …/{ch}/test`, `GET /api/notifications/deliveries` | system.manage |
 | `GET /api/recovery`, `GET /api/recovery/history` | view |
 | `POST /api/recovery/modules/{name}/restart`, `POST /api/recovery/resync` | system.manage |
 | `POST /api/devices/mark-known` `{ids, known}`, `PATCH /api/devices/{id}` `{is_known}`, `GET /api/devices?known=`, `POST /api/devices/bulk-update` `{ids, is_known}` | devices.manage / view |
@@ -111,3 +112,11 @@ Bot notifikasi yang sama dapat ditanya dari HP: **Notifikasi → Aturan & kanal 
 - **Laporan harian.** `daily_summary: "HH:MM"` mengirim ringkasan `/status` sekali sehari ke chat id notifikasi.
 - API (`system.manage`): `GET /api/notifications/bot`, `PUT /api/notifications/bot`
   `{enabled, photos, extra_chat_ids, daily_summary}` (diaudit sebagai `notifications.bot`).
+
+## Kategori Keamanan Server
+
+`security.ssh`, `security.ports`, `security.firewall`, `security.integrity` dan `security.network` berasal dari menu
+Keamanan Server (lihat [SERVER_SECURITY.md](SERVER_SECURITY.md)). Seperti kategori `security.*` lainnya, kategori
+ini hanya terlihat oleh peran dengan hak `audit.view`. Alert SSH, Fail2ban dan perubahan sshd/UFW/sudoers yang
+sudah dikirim sendiri oleh `/opt/nexus-security` hanya disimpan di Notification Center selama `status.json`-nya
+segar, supaya tidak terkirim dua kali.

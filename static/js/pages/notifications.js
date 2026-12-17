@@ -1,5 +1,5 @@
 // Notification Center (Tahap 12): history with read/unread state, severity filters, live updates,
-// and (administrators) alert rules, thresholds, Telegram / webhook channels and the delivery log.
+// and (administrators) alert rules, thresholds, Telegram / webhook / e-mail channels and the delivery log.
 // Secrets are write-only: token/URL inputs are never pre-filled and the API never returns them.
 import { h, clear, api, can, busy, dt, ago, badge, pageHead, panel, notice, toast, confirmDialog, table } from "../core.js";
 
@@ -122,7 +122,7 @@ export async function render(root, { subscribe }) {
           field("Memori: peringatan / kritis (%)", h("div", { class: "toolbar" }, inp.memory_warn, inp.memory_crit)),
           field("Load 5 menit per core (peringatan)", inp.load_per_cpu)),
         h("div", { class: "row" }, saveRules)),
-      telegramPanel(s), botPanel(s), webhookPanel(s));
+      telegramPanel(s), botPanel(s), webhookPanel(s), emailPanel(s));
     for (const c of settingsBox.children) c.style.marginBottom = "14px";
   }
 
@@ -260,6 +260,54 @@ export async function render(root, { subscribe }) {
       h("div", { class: "row" }, test, save));
   }
 
+  function emailPanel(s) {
+    const e = s.channels.email, d = s.delivery.email || { sent: 0, failed: 0, pending: 0 };
+    const host = h("input", { value: e.smtp_host, placeholder: "smtp.contoh.id", maxlength: 253 });
+    const port = h("input", { type: "number", min: 1, max: 65535, value: e.smtp_port });
+    const security = h("select", {}, [["starttls", "STARTTLS (port 587)"], ["ssl", "SSL/TLS (port 465)"], ["none", "tanpa TLS (hanya relay IP privat)"]]
+      .map(([v, l]) => h("option", { value: v, selected: e.security === v }, l)));
+    const user = h("input", { value: e.username, placeholder: "kosongkan bila tanpa login", maxlength: 254, autocomplete: "off" });
+    const from = h("input", { value: e.from_addr, placeholder: "nexus@contoh.id", maxlength: 254 });
+    const to = h("input", { value: e.to.join(", "), placeholder: "admin@contoh.id, rekan@contoh.id", maxlength: 1000 });
+    const pass = h("input", { type: "password", autocomplete: "new-password", placeholder: e.password_set ? "tersimpan — isi untuk mengganti" : "password SMTP / app password", maxlength: 2048 });
+    const enabled = h("input", { type: "checkbox", checked: e.enabled }), sev = sevSelect(e.min_severity);
+    const cats = categoriesPicker(e.categories, s.categories);
+    const savePass = h("button", { onclick: () => busy(savePass, async () => {
+      if (!pass.value) { toast("Isi password dulu", "warn"); return; }
+      await api("/api/notifications/channels/email/password", { method: "PUT", body: { value: pass.value } });
+      pass.value = ""; toast("Password SMTP disimpan terenkripsi", "ok"); loadSettings();
+    }) }, "Simpan password");
+    const save = h("button", { class: "primary", onclick: () => busy(save, async () => {
+      await api("/api/notifications/settings", { method: "PUT", body: { channels: { email: {
+        enabled: enabled.checked, min_severity: sev.value, categories: cats.value(), smtp_host: host.value.trim(),
+        smtp_port: Number(port.value), security: security.value, username: user.value.trim(), from_addr: from.value.trim(),
+        to: to.value.split(/[,;\s]+/).map(x => x.trim()).filter(Boolean) } } } });
+      toast("Kanal e-mail disimpan", "ok"); loadSettings();
+    }) }, "Simpan");
+    const test = h("button", { onclick: () => busy(test, async () => {
+      const r = await api("/api/notifications/channels/email/test", { method: "POST" });
+      toast(r.ok ? `E-mail ${r.detail}` : `Gagal: ${r.detail}`, r.ok ? "ok" : "bad", 8000);
+    }) }, "Kirim tes");
+    const del = h("button", { class: "danger", disabled: !e.password_set, onclick: () => busy(del, async () => {
+      if (!await confirmDialog("Hapus password SMTP dari NEXUS dan matikan kanal e-mail?")) return;
+      await api("/api/notifications/channels/email", { method: "DELETE" }); toast("Password SMTP dihapus", "ok"); loadSettings();
+    }) }, "Hapus password");
+    return panel("E-mail (SMTP)",
+      h("p", { class: "faint small" }, "Kirim notifikasi lewat server SMTP Anda (mis. Gmail/Workspace dengan app password, atau relay kantor). ",
+        "Sertifikat TLS diverifikasi; tanpa TLS hanya diizinkan ke relay di IP privat. Password disimpan terenkripsi dan tidak pernah ditampilkan lagi."),
+      h("div", { class: "toolbar" }, badge(e.smtp_host ? "ok" : "not-configured", e.smtp_host ? `SMTP: ${e.smtp_host}:${e.smtp_port}` : "SMTP belum diisi"),
+        badge(e.password_set ? "ok" : "off", e.password_set ? "password tersimpan" : "tanpa password"),
+        badge(e.enabled ? "ok" : "off", e.enabled ? "aktif" : "nonaktif"),
+        h("span", { class: "muted small" }, `terkirim ${d.sent} · gagal ${d.failed} · antre ${d.pending}`)),
+      h("div", { class: "grid cols-2" },
+        field("Server SMTP", host), field("Port", port), field("Keamanan", security), field("Username", user),
+        field("Pengirim (From)", from), field("Penerima", to, "maks. 10 alamat, pisahkan dengan koma")),
+      h("div", { class: "toolbar" }, pass, savePass, del),
+      h("div", { class: "grid cols-2" }, field("Tingkat yang dikirim", sev), field("Kategori yang dikirim", cats.el)),
+      h("label", { class: "check" }, enabled, "Aktifkan pengiriman e-mail"),
+      h("div", { class: "row" }, test, save));
+  }
+
   async function loadLog() {
     try {
       const rows = await api("/api/notifications/deliveries", { query: { limit: 100 } });
@@ -273,7 +321,7 @@ export async function render(root, { subscribe }) {
           { key: "attempts", label: "Percobaan", class: "right" },
           { key: "last_error", label: "Keterangan", render: r => h("span", { class: "small wrap" },
             r.status === "sent" ? `terkirim ${dt(r.sent_at)}` : r.last_error || (r.status === "pending" ? `berikutnya ${dt(r.next_attempt)}` : "—")) },
-        ], rows, { empty: "Belum ada pengiriman. Aktifkan Telegram atau webhook di tab Aturan & kanal." })));
+        ], rows, { empty: "Belum ada pengiriman. Aktifkan Telegram, webhook atau e-mail di tab Aturan & kanal." })));
     } catch (e) { clear(logBox, notice(e.message, "bad")); }
   }
 

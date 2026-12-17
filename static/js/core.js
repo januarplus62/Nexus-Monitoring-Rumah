@@ -243,6 +243,7 @@ export function describeEvent(topic, p = {}) {
     "security.account_locked": `Akun dikunci: ${p.username || "?"}`,
     "security.new_login_location": `Login dari lokasi baru: ${p.username || "?"} (${p.ip || "?"})`,
     "security.recovery_code_used": `Login dengan kode cadangan 2FA: ${p.username || "?"} (${p.ip || "?"})`,
+    "serversec.event": `Keamanan server: ${p.title || "?"}${p.ip ? ` (${p.ip})` : ""}`,
     "system.started": "NEXUS dimulai", "system.maintenance": "Pemeliharaan database selesai",
     "recovery.module_failed": `Modul gagal: ${p.target || "?"} — pemulihan otomatis berjalan`,
     "recovery.module_restarted": `Modul pulih: ${p.target || "?"}`, "recovery.gave_up": `Pemulihan dihentikan: ${p.target || "?"}`,
@@ -255,4 +256,4 @@ export function describeEvent(topic, p = {}) {
   return map[topic] || topic;
 }
 export const QUIET_TOPICS = new Set(["system.health", "traffic.realtime", "wifi.sample", "notification.new",
-  "notification.repeat", "notification.read", "news.updated", "weather.updated"]);
+  "notification.repeat", "notification.read", "news.updated", "weather.updated", "serversec.updated"]);

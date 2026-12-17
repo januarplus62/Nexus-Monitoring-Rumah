@@ -14,6 +14,8 @@ import json
 import re
 import time
 from dataclasses import dataclass
+from email.message import EmailMessage
+from email.utils import formatdate, make_msgid
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -30,12 +32,18 @@ TELEGRAM_MAX_ALBUM = 10
 WEBHOOK_MAX_URL = 2048
 USER_AGENT = "NEXUS-Notifier/1"
 
-CHANNELS = ("telegram", "webhook")
+CHANNELS = ("telegram", "webhook", "email")
 SECRET_NAMES = {
     "telegram": "notifications.telegram_token",
     "webhook": "notifications.webhook_url",
     "webhook_signing": "notifications.webhook_secret",
+    "email": "notifications.email_password",
 }
+EMAIL_SECURITY = ("starttls", "ssl", "none")
+EMAIL_MAX_RECIPIENTS = 10
+EMAIL_RE = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"
+                      r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$")
+HOST_RE = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$")
 
 
 class ChannelError(Exception):
@@ -360,3 +368,115 @@ class WebhookChannel:
                                 "notifications": [{k: n.get(k) for k in ("id", "ts", "category", "severity", "title",
                                                                          "message", "source")}
                                                   for n in notifications or []]})
+
+
+# --------------------------------------------------------------------------- e-mail (SMTP)
+def _private_literal(host: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.is_private or ip.is_loopback
+
+
+def validate_email_settings(host: str, port: int, security: str, username: str, from_addr: str,
+                            to: list[str]) -> None:
+    """Raises ValueError. Plain SMTP without TLS is allowed only to a private/loopback IP literal (a LAN relay)."""
+    if not HOST_RE.fullmatch(host or "") and not _private_literal(host or ""):
+        try:
+            ipaddress.ip_address(host or "")
+        except ValueError:
+            raise ValueError("SMTP host is not a valid host name or IP address") from None
+    if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+        raise ValueError("SMTP port must be 1-65535")
+    if security not in EMAIL_SECURITY:
+        raise ValueError("SMTP security must be starttls, ssl or none")
+    if security == "none" and not _private_literal(host):
+        raise ValueError("SMTP without TLS is only allowed to a private IP address; use starttls or ssl")
+    if len(username or "") > 254 or any(c in (username or "") for c in "\r\n"):
+        raise ValueError("SMTP username is not valid")
+    if not EMAIL_RE.fullmatch(from_addr or ""):
+        raise ValueError("sender address is not a valid e-mail address")
+    if not to or len(to) > EMAIL_MAX_RECIPIENTS or not all(EMAIL_RE.fullmatch(t or "") for t in to):
+        raise ValueError(f"recipients: 1-{EMAIL_MAX_RECIPIENTS} valid e-mail addresses")
+
+
+class EmailChannel:
+    """SMTP with STARTTLS or implicit TLS (certificate verified). The password comes from the SecretStore."""
+    name = "email"
+
+    def __init__(self, host: str, port: int, security: str, username: str, password: str | None, from_addr: str,
+                 to: list[str], timeout: float = 20.0, smtp_factory=None) -> None:
+        validate_email_settings(host, port, security, username, from_addr, to)
+        self.host, self.port, self.security = host, port, security
+        self.username, self._password = username or "", password or ""
+        self.from_addr, self.to = from_addr, list(to)
+        self.timeout = timeout
+        self._factory = smtp_factory           # tests inject a fake smtplib.SMTP / SMTP_SSL
+
+    def __repr__(self) -> str:
+        return f"EmailChannel(host={self.host!r}, port={self.port}, security={self.security!r}, to={len(self.to)})"
+
+    def _message(self, subject: str, text: str) -> EmailMessage:
+        msg = EmailMessage()
+        msg["Subject"] = " ".join(subject.split())[:200]
+        msg["From"] = self.from_addr
+        msg["To"] = ", ".join(self.to)
+        msg["Date"] = formatdate(localtime=True)
+        msg["Message-ID"] = make_msgid(domain=self.from_addr.rsplit("@", 1)[1])
+        msg["Auto-Submitted"] = "auto-generated"
+        msg.set_content(text)
+        return msg
+
+    def _deliver(self, msg: EmailMessage) -> str:
+        import smtplib
+        import ssl
+        ctx = ssl.create_default_context()
+        if self._factory is not None:
+            server = self._factory(self)
+        elif self.security == "ssl":
+            server = smtplib.SMTP_SSL(self.host, self.port, timeout=self.timeout, context=ctx)
+        else:
+            server = smtplib.SMTP(self.host, self.port, timeout=self.timeout)
+        try:
+            server.ehlo()
+            if self.security == "starttls":
+                server.starttls(context=ctx)
+                server.ehlo()
+            if self.username:
+                server.login(self.username, self._password)
+            refused = server.send_message(msg)
+        finally:
+            try:
+                server.quit()
+            except Exception:
+                pass
+        return f"sent to {len(self.to) - len(refused or {})}/{len(self.to)} recipient(s)"
+
+    async def send(self, text: str, notifications: list[dict[str, Any]] | None = None,
+                   hostname: str = "") -> SendResult:
+        import smtplib
+        items = notifications or []
+        if len(items) == 1:
+            subject = f"[NEXUS · {items[0]['severity'].upper()}] {items[0]['title']}"
+        elif items:
+            subject = f"[NEXUS] {len(items)} notifikasi baru"
+        else:
+            subject = "[NEXUS] Notifikasi"
+        if hostname:
+            subject += f" — {hostname}"
+        msg = self._message(subject, text)
+        try:
+            detail = await asyncio.to_thread(self._deliver, msg)
+        except smtplib.SMTPAuthenticationError:
+            raise ChannelError("SMTP login rejected (check username/password)", retry=False) from None
+        except (smtplib.SMTPSenderRefused, smtplib.SMTPRecipientsRefused) as exc:
+            raise ChannelError(_scrub(f"SMTP refused the sender/recipients: {exc}", self._password), retry=False) from None
+        except smtplib.SMTPNotSupportedError as exc:
+            raise ChannelError(_scrub(f"SMTP server does not support this: {exc}", self._password), retry=False) from None
+        except smtplib.SMTPResponseException as exc:
+            raise ChannelError(_scrub(f"SMTP {exc.smtp_code}: {exc.smtp_error!r}", self._password),
+                               retry=exc.smtp_code < 500) from None
+        except (smtplib.SMTPException, OSError) as exc:
+            raise ChannelError(_scrub(f"{type(exc).__name__}: {exc}", self._password)) from None
+        return SendResult(True, detail)

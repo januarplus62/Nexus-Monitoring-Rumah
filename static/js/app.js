@@ -24,6 +24,7 @@ const PAGES = [
   { path: "traffic", title: "Traffic Monitoring", icon: "↕", load: () => import("./pages/traffic.js") },
   { path: "remote", title: "Remote Access Center", icon: "⌁", load: () => import("./pages/remote.js") },
   { path: "security", title: "Security Center", icon: "⛨", perm: "audit.view", load: () => import("./pages/security.js") },
+  { path: "server-security", title: "Keamanan Server", icon: "⛉", perm: "audit.view", load: () => import("./pages/serversec.js") },
   { sep: true },
   { path: "firewall", title: "Firewall Management", icon: "▤", load: () => import("./pages/firewall.js") },
   { path: "notifications", title: "Notification Center", icon: "✉", load: () => import("./pages/notifications.js") },
