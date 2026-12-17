@@ -32,7 +32,8 @@ async def http_snapshot(uri: str, ip: str, username: str | None, password: str |
                         now: float | None = None) -> bytes:
     u = urlparse(uri)
     # always talk to the camera's known IP, whatever host the camera reported
-    url = u._replace(netloc=f"{ip}:{u.port}" if u.port else ip).geturl()
+    host = f"[{ip}]" if ":" in ip else ip                     # IPv6 literals need brackets in a URL
+    url = u._replace(netloc=f"{host}:{u.port}" if u.port else host).geturl()
     auth = httpx.DigestAuth(username, password or "") if username else None
     async with http_client(timeout=8, follow_redirects=False) as c:
         async with c.stream("GET", url, auth=auth) as r:

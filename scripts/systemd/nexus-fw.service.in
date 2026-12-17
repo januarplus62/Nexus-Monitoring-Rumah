@@ -1,12 +1,13 @@
+# NEXUS firewall helper — rendered by scripts/install-firewall-helper.sh (@...@ placeholders are replaced at install time)
 [Unit]
 Description=NEXUS firewall helper (manages only the nftables table inet nexus_fw)
-Documentation=file:/opt/nexus-network/nexus/docs/FIREWALL.md
+Documentation=file://@INSTALL_DIR@/docs/FIREWALL.md
 Wants=network-online.target
 After=network-online.target
 
 [Service]
 Type=simple
-ExecStart=/usr/bin/python3 -I /usr/local/lib/nexus-fw/fw_daemon.py --socket /run/nexus-fw/nexus-fw.sock --state-dir /var/lib/nexus-fw --allow-user nexus --group nexus
+ExecStart=/usr/bin/python3 -I /usr/local/lib/nexus-fw/fw_daemon.py --socket /run/nexus-fw/nexus-fw.sock --state-dir /var/lib/nexus-fw --allow-user @USER@ --group @GROUP@
 RuntimeDirectory=nexus-fw
 RuntimeDirectoryMode=0750
 StateDirectory=nexus-fw

@@ -37,6 +37,7 @@ perangkat yang diketahui NEXUS saat penerapan.
 ```bash
 cd /opt/nexus-network/nexus
 sudo scripts/install-firewall-helper.sh      # memasang & menjalankan nexus-fw.service; tidak ada aturan aktif
+#   akun layanan selain 'nexus' (install.sh --user NAMA): sudo scripts/install-firewall-helper.sh --user NAMA
 sudo scripts/uninstall-firewall-helper.sh    # mencabut helper dan menghapus tabel inet nexus_fw saja
 ```
 Cek: `systemctl status nexus-fw`, `sudo nft list table inet nexus_fw`, `journalctl -u nexus-fw`.

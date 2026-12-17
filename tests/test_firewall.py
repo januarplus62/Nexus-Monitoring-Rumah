@@ -289,3 +289,68 @@ def test_firewall_without_helper_is_reported(settings, tmp_path):
         assert st["installed"] is False and st["available"] is False and "not installed" in st["error"]
         client.post("/api/firewall/rules", json={"target_type": "ip", "target": "192.168.1.61"})
         assert client.post("/api/firewall/apply").status_code == 503
+
+
+# ------------------------------------------------------------------ regressions (scan fixes)
+class BrokenRestoreHost(FakeHost):
+    """The previous ruleset cannot be loaded again (e.g. nft rejects its own listing)."""
+
+    def apply_text(self, text):
+        if "BROKEN" in text:
+            raise fd.Refused("nft rejected the ruleset: test")
+        super().apply_text(text)
+
+
+def test_failed_rollback_removes_table_and_unblocks_later_changes(tmp_path):
+    host = BrokenRestoreHost()
+    host.text = "table inet nexus_fw { BROKEN }\n"
+    d = fd.FirewallDaemon(host, tmp_path / "state", {0})
+    rules = [{"action": "block", "target_type": "ip", "target": "192.168.1.50"}]
+
+    async def scenario():
+        first = await d.handle({"op": "apply", "rules": rules, "timeout": 15})
+        assert first["ok"]
+        res = await d.handle({"op": "rollback"})
+        assert res["ok"] is False and "removed" in res["error"]
+        assert d.pending is None and host.text is None               # fail open: no NEXUS table left
+        again = await d.handle({"op": "apply", "rules": rules, "timeout": 15})
+        assert again["ok"], again                                     # not stuck "waiting for confirmation"
+        await d.handle({"op": "rollback"})
+    asyncio.run(scenario())
+
+
+def test_invalid_timeout_gets_a_clear_error(tmp_path):
+    d = fd.FirewallDaemon(FakeHost(), tmp_path / "state", {0})
+    res = asyncio.run(d.handle({"op": "apply", "timeout": "abc",
+                                "rules": [{"action": "block", "target_type": "ip", "target": "192.168.1.50"}]}))
+    assert res["ok"] is False and "timeout must be" in res["error"]
+
+
+def test_oversized_request_is_answered(tmp_path):
+    sock = tmp_path / "fw.sock"
+    d = fd.FirewallDaemon(FakeHost(), tmp_path / "state", {os.getuid()})
+
+    async def scenario():
+        server = await asyncio.start_unix_server(d.serve_client, path=str(sock), limit=1024)
+        async with server:
+            reader, writer = await asyncio.open_unix_connection(str(sock))
+            writer.write(json.dumps({"op": "status", "pad": "x" * 4000}).encode() + b"\n")
+            await writer.drain()
+            line = await asyncio.wait_for(reader.readline(), 5)
+            writer.close()
+            return json.loads(line)
+    assert asyncio.run(scenario()) == {"ok": False, "error": "request too large"}
+
+
+def test_allow_user_option_replaces_the_default():
+    assert fd.parse_args([]).allow_user == ["nexus"]
+    assert fd.parse_args(["--allow-user", "svc"]).allow_user == ["svc"]
+
+
+def test_firewall_unit_template_is_rendered_for_the_service_user():
+    unit = (ROOT / "scripts" / "systemd" / "nexus-fw.service.in").read_text()
+    assert "--allow-user @USER@ --group @GROUP@" in unit and "file://@INSTALL_DIR@/" in unit
+    script = (ROOT / "scripts" / "install-firewall-helper.sh").read_text()
+    assert "nexus-fw.service.in" in script and "--user" in script
+    r = subprocess.run(["bash", "-n", str(ROOT / "scripts" / "install-firewall-helper.sh")], capture_output=True)
+    assert r.returncode == 0, r.stderr

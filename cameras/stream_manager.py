@@ -24,6 +24,7 @@ log = logging.getLogger("nexus.stream")
 
 SOI, EOI = b"\xff\xd8", b"\xff\xd9"
 MAX_FRAME = 4 * 1024 * 1024
+STDERR_TAIL = 4096
 BOUNDARY = "nexusframe"
 
 
@@ -66,6 +67,30 @@ def extract_frames(buf: bytearray) -> list[bytes]:
     return frames
 
 
+async def _kill_proc(proc: asyncio.subprocess.Process) -> None:
+    if proc.returncode is None:
+        try:
+            proc.kill()
+        except ProcessLookupError:
+            pass
+    try:
+        await asyncio.wait_for(proc.wait(), 5)
+    except asyncio.TimeoutError:
+        pass
+
+
+async def drain_tail(reader: asyncio.StreamReader, keep: int = STDERR_TAIL) -> bytes:
+    """Read a pipe until EOF, keeping only its last `keep` bytes (so a chatty process never blocks on a full pipe)."""
+    tail = bytearray()
+    while True:
+        chunk = await reader.read(4096)
+        if not chunk:
+            return bytes(tail)
+        tail += chunk
+        if len(tail) > keep:
+            del tail[:-keep]
+
+
 def multipart_chunk(jpeg: bytes) -> bytes:
     return (f"--{BOUNDARY}\r\nContent-Type: image/jpeg\r\nContent-Length: {len(jpeg)}\r\n\r\n").encode() + jpeg + b"\r\n"
 
@@ -79,9 +104,12 @@ async def snapshot(input_args: list[str], timeout: float = 12.0, width: int | No
     try:
         out, err = await asyncio.wait_for(proc.communicate(), timeout)
     except asyncio.TimeoutError:
-        proc.kill()
-        await proc.wait()
-        raise StreamError(f"snapshot timed out after {timeout:.0f}s")
+        await _kill_proc(proc)
+        raise StreamError(f"snapshot timed out after {timeout:.0f}s") from None
+    except BaseException:
+        # cancelled from outside (wall closed, album timeout, client gone, shutdown): never leave an orphan ffmpeg
+        await asyncio.shield(_kill_proc(proc))
+        raise
     if proc.returncode != 0 or not out.startswith(SOI):
         raise StreamError("snapshot failed: " + redact(err.decode(errors="replace").strip()[-300:] or f"rc={proc.returncode}"))
     return out
@@ -146,6 +174,9 @@ class StreamManager:
     async def _pump(self, s: _Stream) -> None:
         assert s.proc and s.proc.stdout and s.proc.stderr
         buf = bytearray()
+        # stderr is read the whole time: a stream that keeps logging decode errors would otherwise fill the pipe
+        # and block ffmpeg (frozen live view)
+        stderr_task = asyncio.create_task(drain_tail(s.proc.stderr))
         try:
             while True:
                 chunk = await s.proc.stdout.read(65536)
@@ -160,7 +191,7 @@ class StreamManager:
                         s.frames_total += len(frames)
                         s.cond.notify_all()
             await s.proc.wait()
-            err = (await s.proc.stderr.read()).decode(errors="replace").strip()
+            err = (await stderr_task).decode(errors="replace").strip()
             if s.stopping:
                 # ffmpeg exits 255 after a SIGTERM it handled itself: a normal stop, not a camera error
                 log.info("stream %s stopped after %d frames", s.key, s.frames_total)
@@ -172,6 +203,9 @@ class StreamManager:
         except Exception as exc:
             s.error = f"{type(exc).__name__}: {exc}"
         finally:
+            if not stderr_task.done():
+                stderr_task.cancel()
+            await asyncio.gather(stderr_task, return_exceptions=True)
             s.done = True
             async with s.cond:
                 s.cond.notify_all()

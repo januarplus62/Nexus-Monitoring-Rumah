@@ -1019,3 +1019,52 @@ def test_bulk_only_failed_and_verify_first_api(settings, monkeypatch):
     finally:
         loop.call_soon_threadsafe(loop.stop)
         t.join(5)
+
+
+# ======================================================== ffmpeg process handling (regressions)
+def _fake_ffmpeg(tmp_path, body: str):
+    path = tmp_path / "ffmpeg"
+    path.write_text("#!" + __import__("sys").executable + "\n" + body)
+    path.chmod(0o755)
+    return str(path)
+
+
+def test_cancelled_snapshot_kills_ffmpeg(tmp_path, monkeypatch):
+    from cameras import stream_manager as sm
+    pidfile = tmp_path / "pid"
+    monkeypatch.setattr(sm, "ffmpeg_path", lambda: _fake_ffmpeg(
+        tmp_path, f"import os, time\nopen({str(pidfile)!r}, 'w').write(str(os.getpid()))\ntime.sleep(30)\n"))
+
+    async def scenario():
+        task = asyncio.create_task(snapshot(["-i", "x"], timeout=12))
+        for _ in range(100):
+            if pidfile.exists() and pidfile.read_text():
+                break
+            await asyncio.sleep(0.05)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    asyncio.run(scenario())
+    pid = int(pidfile.read_text())
+    with pytest.raises(ProcessLookupError):           # gone (killed and reaped), not an orphan
+        os.kill(pid, 0)
+
+
+def test_live_stream_survives_a_chatty_stderr(tmp_path, monkeypatch):
+    """ffmpeg that logs a lot (e.g. H.265 decode errors) must not block on a full stderr pipe."""
+    from cameras import stream_manager as sm
+    jpeg = b"\xff\xd8" + b"x" * 100 + b"\xff\xd9"
+    monkeypatch.setattr(sm, "ffmpeg_path", lambda: _fake_ffmpeg(tmp_path, (
+        "import sys\n"
+        "for _ in range(6000): sys.stderr.write('[hevc] Could not find ref with POC 12\\n' * 2)\n"
+        "sys.stderr.flush()\n"
+        f"sys.stdout.buffer.write({jpeg!r}); sys.stdout.buffer.flush()\n")))
+
+    async def scenario():
+        m = StreamManager()
+        try:
+            it = await m.frames(1, "sub", ["-i", "x"])
+            return await asyncio.wait_for(it.__anext__(), 10)
+        finally:
+            await m.stop()
+    assert asyncio.run(scenario()) == jpeg

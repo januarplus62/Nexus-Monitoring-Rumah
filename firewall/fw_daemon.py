@@ -405,7 +405,10 @@ class FirewallDaemon:
         refused = check_protected(rules, protected_set(self.host, req.get("protect_ips") or []))
         if refused:
             return {"ok": False, "error": "refused: protected targets", "refused": refused}
-        timeout = int(req.get("timeout") or 60)
+        try:
+            timeout = int(req.get("timeout") or 60)
+        except (TypeError, ValueError):
+            timeout = -1
         if not TIMEOUT_RANGE[0] <= timeout <= TIMEOUT_RANGE[1]:
             return {"ok": False, "error": f"timeout must be {TIMEOUT_RANGE[0]}-{TIMEOUT_RANGE[1]} s"}
         previous = self.host.table_text()
@@ -446,8 +449,17 @@ class FirewallDaemon:
         try:
             self.host.apply_text(replace_script(None) if previous is None else replace_script(None) + previous)
         except Refused as exc:
-            log.error("rollback failed: %s", exc)
-            return {"ok": False, "error": f"rollback failed: {exc}"}
+            # the previous ruleset could not be loaded again: fail open by removing the NEXUS table completely
+            # (never keep an unconfirmed change), and clear the pending change so later changes are not blocked
+            log.error("rollback to the previous ruleset failed: %s; removing table inet %s", exc, TABLE)
+            try:
+                self.host.apply_text(replace_script(None))
+            except Refused as exc2:
+                log.error("removing table inet %s failed too: %s", TABLE, exc2)
+            self.pending = None
+            if self._timer and self._timer is not asyncio.current_task():
+                self._timer.cancel()
+            return {"ok": False, "error": f"rollback failed: {exc}; NEXUS firewall rules were removed instead"}
         self.pending = None
         if self._timer and self._timer is not asyncio.current_task():
             self._timer.cancel()
@@ -477,8 +489,11 @@ class FirewallDaemon:
                 writer.write(b'{"ok": false, "error": "not allowed"}\n')
                 await writer.drain()
                 return
-            line = await asyncio.wait_for(reader.readline(), 10)
-            if len(line) > 256 * 1024:
+            try:
+                line = await asyncio.wait_for(reader.readline(), 10)
+            except ValueError:               # longer than the stream limit (asyncio.LimitOverrunError)
+                line = None
+            if line is None or len(line) > 256 * 1024:
                 resp = {"ok": False, "error": "request too large"}
             else:
                 try:
@@ -526,16 +541,22 @@ async def main_async(args) -> None:
         await server.serve_forever()
 
 
-def main() -> None:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser(description="NEXUS firewall helper (root)")
     ap.add_argument("--socket", default="/run/nexus-fw/nexus-fw.sock")
     ap.add_argument("--state-dir", default="/var/lib/nexus-fw")
-    ap.add_argument("--allow-user", action="append", default=["nexus"])
+    # default None: with action="append" a list default would be extended, so "nexus" would always stay allowed
+    ap.add_argument("--allow-user", action="append", default=None, help="may be repeated (default: nexus)")
     ap.add_argument("--group", default="nexus")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
+    args.allow_user = args.allow_user or ["nexus"]
+    return args
+
+
+def main() -> None:
+    args = parse_args()
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s", stream=sys.stderr)
     asyncio.run(main_async(args))
-
 
 if __name__ == "__main__":
     main()

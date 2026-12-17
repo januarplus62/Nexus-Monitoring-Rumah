@@ -179,3 +179,30 @@ def test_wall_api(settings, monkeypatch):
         mp.undo()
         anon = TestClient(app)
         assert anon.get("/api/cameras/wall", params={"ids": str(ids[1])}).status_code == 401
+
+
+def _ipv6_loopback() -> bool:
+    import socket
+    try:
+        with socket.socket(socket.AF_INET6, socket.SOCK_STREAM) as s:
+            s.bind(("::1", 0))
+        return True
+    except OSError:
+        return False
+
+
+@pytest.mark.skipif(not _ipv6_loopback(), reason="no IPv6 loopback")
+def test_http_snapshot_from_an_ipv6_camera():
+    import socket
+
+    class V6Server(HTTPServer):
+        address_family = socket.AF_INET6
+    srv = V6Server(("::1", 0), _Snap)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        _Snap.modified = None
+        port = srv.server_address[1]
+        # the camera reports some other host; NEXUS must talk to its known (IPv6) address, in brackets
+        assert asyncio.run(http_snapshot(f"http://camera.local:{port}/snap.jpg", "::1", None, None)) == JPEG
+    finally:
+        srv.shutdown()
