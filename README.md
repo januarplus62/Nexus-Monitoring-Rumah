@@ -241,11 +241,10 @@ Satu perintah, `sudo bash setup.sh`, mengerjakan semuanya di Ubuntu 26.04: memer
 ### Langkah 1 — Ambil kode NEXUS
 Pilih salah satu. Kode boleh ditaruh di folder mana saja, termasuk folder home.
 
-**A. Dengan Git** (disarankan, supaya mudah diperbarui). Repository ini privat, jadi login GitHub dulu:
+**A. Dengan Git** (disarankan, supaya mudah diperbarui). Repository ini publik, jadi tidak perlu akun GitHub:
 ```bash
-sudo apt update && sudo apt install -y git gh
-gh auth login
-gh repo clone januarplus62/Nexus-Monitoring-Rumah nexus
+sudo apt update && sudo apt install -y git
+git clone https://github.com/januarplus62/Nexus-Monitoring-Rumah.git nexus
 cd nexus
 ```
 
@@ -313,6 +312,9 @@ NEXUS langsung berjalan setelah dipasang dan **menyala otomatis setiap server di
 | Lupa password admin | `cd /opt/nexus-network/nexus && sudo -u nexus .venv/bin/python -m security.manage reset-password admin` |
 
 Masalah lain: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md). Rincian teknis: [docs/INSTALLATION.md](docs/INSTALLATION.md).
+
+> **Privasi:** setiap pemasangan berdiri sendiri, dengan database, akun dan kunci enkripsi baru. NEXUS di server lain tidak
+> bisa melihat server, perangkat, CCTV atau Wi-Fi Anda. Jangan membagikan folder `data/`, karena isinya database dan kunci Anda.
 
 > Perintah di bagian opsional berikut dijalankan dari folder NEXUS: `cd /opt/nexus-network/nexus`
 
