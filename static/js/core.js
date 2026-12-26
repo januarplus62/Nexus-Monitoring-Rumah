@@ -255,5 +255,5 @@ export function describeEvent(topic, p = {}) {
   };
   return map[topic] || topic;
 }
-export const QUIET_TOPICS = new Set(["system.health", "traffic.realtime", "wifi.sample", "notification.new",
+export const QUIET_TOPICS = new Set(["system.health", "traffic.realtime", "wifi.sample", "ws.hello", "notification.new",
   "notification.repeat", "notification.read", "news.updated", "weather.updated", "serversec.updated"]);

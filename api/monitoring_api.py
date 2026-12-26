@@ -117,7 +117,7 @@ async def list_devices(request: Request,
     result = await _call(_dm(request).list_devices, search=search, category=category, status=status,
                          new_since=new_since, monitored=monitored, known=known, named=named, page=page,
                          per_page=per_page, sort=sort, order=order)
-    return {**result, "known_after_days": _known_after_days(request)}
+    return {**result, "known_after_days": _known_after_days(request), "server_time": time.time()}
 
 
 def _known_after_days(request: Request) -> float | None:

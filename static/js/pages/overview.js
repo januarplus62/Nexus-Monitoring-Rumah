@@ -1,6 +1,7 @@
 import { h, clear, api, bps, bytes, num, ms, duration, timeOnly, badge, panel, stat, pageHead, describeEvent,
          QUIET_TOPICS, debounce, notice } from "../core.js";
 import { envStatus } from "../weather_view.js";
+import { mountTopology } from "../topology/index.js";
 
 export async function render(root, { subscribe }) {
   const healthBox = h("div", { class: "grid cards" });
@@ -9,7 +10,8 @@ export async function render(root, { subscribe }) {
   const remoteBox = h("div");
   const feed = h("ul", { class: "events" });
   const env = envStatus(subscribe);
-  clear(root, pageHead("Overview"), healthBox, env, h("div", { style: null, class: "grid cols-2" }, panel("Traffic interface server (realtime)", trafficBox),
+  const topology = mountTopology({ subscribe });
+  clear(root, pageHead("Overview"), topology.el, healthBox, env, h("div", { style: null, class: "grid cols-2" }, panel("Traffic interface server (realtime)", trafficBox),
     panel("Remote access", remoteBox)), h("div", { class: "grid cols-2" }, panel("Ringkasan", summaryBox), panel("Aktivitas live", feed)));
   root.querySelectorAll(".grid").forEach(g => g.style.marginBottom = "14px");
   env.style.marginBottom = "14px";
@@ -21,7 +23,15 @@ export async function render(root, { subscribe }) {
       stat("CPU", hl.cpu_percent === null ? "—" : `${num(hl.cpu_percent)}%`, `${hl.cpu_count} core · load ${num(hl.load?.["1m"], 2)}`, hl.cpu_percent),
       stat("Memori", `${num(mem.percent)}%`, `${bytes(mem.used)} / ${bytes(mem.total)}`, mem.percent),
       stat("Disk data", `${num(disk.percent)}%`, `${bytes(disk.free)} bebas`, disk.percent),
-      stat("Uptime", duration(hl.host_uptime), `NEXUS ${duration(hl.nexus_uptime)} · RSS ${bytes(hl.nexus_rss)}`));
+      stat("Uptime", duration(hl.host_uptime), `NEXUS ${duration(hl.nexus_uptime)} · RSS ${bytes(hl.nexus_rss)}`),
+      systemState([["CPU", hl.cpu_percent], ["Memori", mem.percent], ["Disk", disk.percent]]));
+  };
+  // same limits as the bars of the cards: 75 % = attention, 90 % = critical
+  const systemState = parts => {
+    const known = parts.filter(([, v]) => typeof v === "number");
+    if (!known.length) return stat("Kondisi server", "Tidak diketahui", "belum ada sampel");
+    const [name, worst] = known.reduce((a, b) => b[1] > a[1] ? b : a);
+    return stat("Kondisi server", worst >= 90 ? "Kritis" : worst >= 75 ? "Waspada" : "Normal", `tertinggi: ${name} ${num(worst)}%`);
   };
 
   const rates = {};
@@ -52,7 +62,8 @@ export async function render(root, { subscribe }) {
     try {
       const [dev, cam, wifi, ping] = await Promise.all([api("/api/devices/summary"), api("/api/cameras/summary"),
         api("/api/wifi/status"), api("/api/network/ping")]);
-      const gw = Object.entries(ping)[0];
+      const targets = Object.entries(ping);
+      const gw = targets.find(([, v]) => v.role === "gateway") || targets[0];
       const w = (wifi.interfaces || [])[0];
       clear(summaryBox,
         stat("Perangkat", `${dev.by_status.online || 0} / ${dev.total}`, `online · ${dev.by_status.offline || 0} offline · ${dev.new_24h} baru 24 jam`),
@@ -69,19 +80,24 @@ export async function render(root, { subscribe }) {
     while (feed.children.length > 60) feed.lastChild.remove();
   };
 
-  // initial data
-  try {
+  const loadBase = async () => {
     const [hl, events, cur] = await Promise.all([api("/api/system/health"), api("/api/system/events", { query: { limit: 40 } }),
       api("/api/traffic/current")]);
     drawHealth(hl);
     for (const [k, v] of Object.entries(cur.interfaces || {})) rates[k] = v;
-    events.slice().reverse().forEach(e => addEvent(e.topic, e.payload, e.ts));
-  } catch (e) { healthBox.append(notice(e.message, "bad")); }
+    clear(feed);
+    events.forEach(e => addEvent(e.topic, e.payload, e.ts));      // oldest first; addEvent prepends
+  };
+  // initial data
+  try { await loadBase(); } catch (e) { healthBox.append(notice(e.message, "bad")); }
   if (!feed.children.length) feed.append(h("li", { class: "muted" }, h("time", {}, ""), "Belum ada aktivitas."));
   drawTraffic(); drawRemote(); drawSummary();
 
   const refreshSummary = debounce(drawSummary, 1500), refreshRemote = debounce(drawRemote, 1000);
+  // (re)connected: events sent while the socket was down are lost, so read the current state again
+  const resync = debounce(() => { loadBase().then(drawTraffic).catch(() => {}); drawSummary(); drawRemote(); }, 500);
   const unsubs = [
+    subscribe("ws.hello", resync),
     subscribe("system.health", m => drawHealth(m.payload)),
     subscribe("traffic.realtime", m => { Object.assign(rates, m.payload.interfaces || {}); drawTraffic(); }),
     subscribe("*", m => addEvent(m.topic, m.payload, m.ts)),
@@ -89,5 +105,5 @@ export async function render(root, { subscribe }) {
     subscribe("network.", refreshSummary), subscribe("remote.", refreshRemote),
   ];
   const timer = setInterval(drawRemote, 60000);
-  return () => { unsubs.forEach(u => u()); clearInterval(timer); env.stop(); };
+  return () => { unsubs.forEach(u => u()); clearInterval(timer); env.stop(); topology.stop(); };
 }

@@ -133,6 +133,7 @@ class PingMonitor:
         self._history: dict[str, deque[dict[str, Any]]] = {}
         self._fails: dict[str, int] = {}
         self._state: dict[str, str] = {}
+        self._roles: dict[str, str] = {}      # targets of the latest check: ip -> "gateway" | "target"
         self._history_size = history
         self.engine = None
 
@@ -150,6 +151,7 @@ class PingMonitor:
         targets = self.targets()
         results = await ping_many(targets.keys(), timeout=1.0)
         now = time.time()
+        self._roles = targets
         for ip, role in targets.items():
             r = results[ip]
             self._history.setdefault(ip, deque(maxlen=self._history_size)).append(
@@ -173,6 +175,7 @@ class PingMonitor:
             samples = [h for h in hist if h["rtt_ms"] is not None]
             last = hist[-1] if hist else None
             out[ip] = {
+                "role": self._roles.get(ip),      # None = no longer checked (e.g. an earlier gateway)
                 "state": self._state.get(ip, "unknown"),
                 "last": last,
                 "loss_percent": round(100 * (1 - len(samples) / len(hist)), 1) if hist else None,

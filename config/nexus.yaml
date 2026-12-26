@@ -19,7 +19,7 @@ network:
   offline_after: 2      # consecutive scans without any response before a device is OFFLINE
   known_after_days: 3   # online without a single disconnect this many days -> marked "dikenal" automatically (0 = off)
   ping_interval: 10     # gateway/target reachability check interval
-  ping_targets: []      # extra IPs to monitor, e.g. [1.1.1.1]
+  ping_targets: [1.1.1.1]   # extra IPs to monitor; also the Internet status of the Overview topology ([] = not measured)
 
 wifi:
   interval: 30          # seconds between Wi-Fi samples (iw / proc / nmcli)
