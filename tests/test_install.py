@@ -21,12 +21,28 @@ def test_all_spec_scripts_exist_and_are_executable():
     for p in SH:
         assert os.access(p, os.X_OK), p
         assert p.read_text().startswith("#!/usr/bin/env bash\n")
-        assert "set -euo pipefail" in p.read_text() or p.name == "check_tailscale.sh"
+        assert "set -euo pipefail" in p.read_text() or p.name in ("check_tailscale.sh", "check_updates.sh")
 
 
 @pytest.mark.parametrize("script", SH, ids=lambda p: p.name)
 def test_bash_syntax(script):
     subprocess.run(["bash", "-n", str(script)], check=True)
+
+
+def test_check_updates_offline_reports_and_changes_nothing(tmp_path):
+    before = (ROOT / "requirements.txt").read_bytes()
+    out = tmp_path / "report.txt"
+    r = subprocess.run([str(SCRIPTS / "check_updates.sh"), "--offline", "--output", str(out)],
+                       capture_output=True, text=True, timeout=120)
+    # 1 = a FAIL on this machine (for example the service is not installed); the report must still be complete
+    assert r.returncode in (0, 1), r.stderr
+    assert "== Summary ==" in r.stdout and r.stdout == out.read_text()
+    assert ("FAIL 0" in r.stdout) == (r.returncode == 0)
+    assert (ROOT / "requirements.txt").read_bytes() == before
+
+
+def test_check_updates_rejects_unknown_option():
+    assert subprocess.run([str(SCRIPTS / "check_updates.sh"), "--nope"], capture_output=True).returncode == 2
 
 
 def test_scripts_never_touch_firewall_forwarding_or_routes():

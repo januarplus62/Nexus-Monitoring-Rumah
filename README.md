@@ -339,7 +339,7 @@ Urutan yang disarankan setelah login pertama:
 
 | Menu | Kegunaan | Dokumentasi |
 |---|---|---|
-| Overview | Ringkasan kesehatan server, cuaca, traffic, remote, perangkat, CCTV | — |
+| Overview | Topologi jaringan interaktif Cyber Flow ([docs/TOPOLOGY.md](docs/TOPOLOGY.md)), kesehatan server, cuaca, traffic, remote, perangkat, CCTV | — |
 | Network Monitoring | Status scan, ping gateway, interface | — |
 | Device Management | Daftar dan pengelolaan perangkat | — |
 | Wi-Fi Monitoring | Sinyal dan jaringan Wi-Fi di sekitar server | — |
@@ -416,6 +416,7 @@ sudo systemctl restart nexus      # restart (setelah update kode/konfigurasi)
 systemctl status nexus            # status
 journalctl -u nexus -f            # log langsung
 scripts/health_check.sh           # cek API sehat
+scripts/check_updates.sh          # cek script, versi requirements, paket Ubuntu & service (baca-saja)
 sudo scripts/check_tailscale.sh   # status remote Tailscale
 
 # akun (jalankan di folder nexus)
@@ -430,6 +431,10 @@ sudo -u nexus .venv/bin/python -m database.manage check
 ```
 NEXUS juga membuat backup database otomatis setiap hari (bawaan disimpan 7). Detail pemulihan ada di
 [docs/BACKUP_RECOVERY.md](docs/BACKUP_RECOVERY.md).
+
+**Pengecekan versi & sistem** — `scripts/check_updates.sh` hanya memeriksa dan mencetak perintah yang disarankan; tidak
+memasang atau me-restart apa pun dan tidak butuh sudo. Opsi: `--offline`, `--with-tests` (ikut menjalankan pytest),
+`--output FILE`, `--strict`. Exit code 1 bila ada FAIL. Jalankan langsung di terminal.
 
 **Update ke versi baru:**
 ```bash
