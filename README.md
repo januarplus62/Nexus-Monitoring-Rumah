@@ -33,6 +33,7 @@ sebagai aplikasi/PWA) · systemd.
 11. [Pengujian](#pengujian)
 12. [Dokumentasi lanjutan](#dokumentasi-lanjutan)
 13. [Keterbatasan](#keterbatasan)
+14. [Lisensi](#lisensi)
 
 ---
 
@@ -586,6 +587,20 @@ tiruan. Panduan lengkapnya ada di [docs/TESTING.md](docs/TESTING.md).
 - **Database:** SQLite tidak dienkripsi penuh. Yang dienkripsi per kolom adalah secret-nya.
 - **Keamanan Server** hanya memantau: tidak mengubah sshd/UFW/Fail2ban dan tidak memblokir IP. Tanpa helper
   `nexus-sec`, brute-force dan port scan tidak terdeteksi oleh NEXUS (lihat [SERVER_SECURITY](docs/SERVER_SECURITY.md)).
+
+---
+
+## Lisensi
+NEXUS memakai [lisensi MIT](LICENSE), Copyright (c) 2026 Dani. Anda bebas memakai, mengubah dan membagikannya, asalkan
+pemberitahuan hak cipta dan lisensi tetap disertakan. Perangkat lunak ini diberikan tanpa jaminan.
+
+Komponen pihak ketiga di repository ini tetap memakai lisensinya sendiri:
+
+| Komponen | Lisensi |
+|---|---|
+| Leaflet (`static/vendor/leaflet`) | [BSD-2-Clause](static/vendor/leaflet/LICENSE) |
+| Model YOLOX-tiny, Megvii (`models`) | [Apache-2.0](models/LICENSE) |
+| Kode wilayah Indonesia, Cahya DSN (`weather/data`) | [MIT](weather/data/LICENSE) |
 
 ---
 ```
