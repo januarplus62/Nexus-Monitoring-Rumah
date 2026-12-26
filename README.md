@@ -536,6 +536,7 @@ tiruan. Panduan lengkapnya ada di [docs/TESTING.md](docs/TESTING.md).
   `nexus-sec`, brute-force dan port scan tidak terdeteksi oleh NEXUS (lihat [SERVER_SECURITY](docs/SERVER_SECURITY.md)).
 
 ---
-
-**Perancangan By Dani**
-**Code By Claude**
+```
+**Perancangan System By Dani**
+**Code By Claude Opus 5.5**
+```
