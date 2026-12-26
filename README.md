@@ -615,7 +615,7 @@ Sudah mencoba NEXUS di server Anda? Hasil berhasil maupun gagal sama-sama memban
 | Keperluan | Lewat |
 |---|---|
 | Melaporkan hasil uji, error atau kerusakan | [**Isi formulir laporan uji**](https://github.com/januarplus62/Nexus-Monitoring-Rumah/issues/new?template=laporan-uji.yml) (perlu akun GitHub) |
-| Tidak punya akun GitHub, atau laporannya memuat hal rahasia atau celah keamanan | Email [januarramdani201@zohomail.com](mailto:januarramdani201@zohomail.com) |
+| Tidak punya akun GitHub, atau laporannya memuat hal rahasia atau celah keamanan | Email [januarramdani201](mailto:januarramdani201@zohomail.com) |
 
 Sertakan versi Ubuntu, langkah yang dilakukan, dan hasil `journalctl -u nexus -n 50 --no-pager`. Laporan di GitHub bisa
 dibaca semua orang, jadi hapus dulu password, token, IP publik dan data pribadi lainnya.
