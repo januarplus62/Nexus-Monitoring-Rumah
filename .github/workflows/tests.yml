@@ -1,0 +1,52 @@
+# Runs the pytest suite on every pull request (Dependabot included) and on every push to main.
+# Needs no secrets and never contacts the NEXUS server: tests use temporary databases and fake devices.
+# Not run here: the browser suites (tests/ui) and tests that need NEXUS_NETWORK_TESTS=1.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:                          # a newer commit replaces the run of the older one
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    runs-on: ubuntu-26.04           # same as the server
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.14"      # same as the server
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - name: Install system packages
+        run: |                        # ffmpeg: camera tests; nmap/arp-scan: MAC vendor lists; nftables: firewall test
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends ffmpeg nmap arp-scan nftables
+      - name: Make the runner look like the server
+        run: |
+          # the installer refuses to run below /home, where GitHub puts the checkout
+          sudo cp -a "$GITHUB_WORKSPACE" /opt/nexus
+          # systemd-analyze only checks that this program exists; no test starts it
+          [ -x /usr/sbin/tailscaled ] || sudo install -m 755 /bin/true /usr/sbin/tailscaled
+          # lets the firewall test build its own isolated network (this throwaway machine only)
+          sudo sysctl -q -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Install Python packages
+        working-directory: /opt/nexus
+        run: |
+          python -m venv .venv        # the scripts under test expect .venv in the project folder
+          .venv/bin/pip install --disable-pip-version-check -r requirements-dev.txt
+          .venv/bin/pip check
+      - name: Run pytest
+        working-directory: /opt/nexus
+        run: .venv/bin/python -m pytest -q -rs --durations=5
