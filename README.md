@@ -42,6 +42,7 @@ sebagai aplikasi/PWA) · systemd.
 | Area | Yang dilakukan NEXUS |
 |---|---|
 | **Jaringan** | Scan otomatis perangkat di LAN (ARP + ping + TCP), vendor dari MAC, kategori, status online/offline, latensi, ping gateway |
+| **Topologi** | Peta jaringan interaktif Cyber Flow di Overview: Internet, router dan perangkat online, detail per perangkat |
 | **Perangkat** | Daftar, cari, beri nama, kategori, tandai "dikenal", rapikan daftar, export CSV, riwayat uptime per perangkat |
 | **Wi-Fi** | Sinyal, kanal, bitrate koneksi server dan daftar jaringan di sekitar |
 | **CCTV** | ONVIF/RTSP (H.264 & H.265), kredensial massal terenkripsi, live view lewat server, Video Wall, mode NOC/TV |
@@ -74,17 +75,34 @@ Setelah login pertama, NEXUS menanyakan nama untuk sapaan. Nama ini hanya disimp
 muncul saat keluar.
 
 ### 3. Overview (halaman utama)
-![Overview](docs/images/03-overview.png)
+![Overview dengan Network Topology](docs/images/03-overview.png)
+
+**Network Topology** menampilkan jaringan secara langsung: Internet → router → semua perangkat yang sedang online.
+
+- **Garis bergerak** menandakan perangkat online, bukan jumlah data yang lewat.
+- **Warna ikon** menunjukkan sejak kapan perangkat dikenal: biru 0–3 hari, cyan >3–7 hari, hijau >7 hari.
+- **Klik atau ketuk ikon** untuk membuka detail perangkat. **Geser ikon**, dan ikon kembali sendiri ke tempatnya.
+- **Perangkat offline** dikelompokkan dan bisa ditampilkan lewat tombol di kanan bawah.
+- **Animasi** bisa diringankan atau dimatikan, dan kecepatannya bisa diatur.
+
+![Detail perangkat di Network Topology](docs/images/17-topology-detail.png)
+
+Data yang tidak diketahui ditulis **Unknown** atau **Not Available**, tidak pernah dikarang. Panduan lengkap:
+[docs/TOPOLOGY.md](docs/TOPOLOGY.md).
+
+Di bawah topologi ada kesehatan server, cuaca, traffic, remote access, ringkasan dan aktivitas live:
+
+![Bagian bawah Overview](docs/images/18-overview-status.png)
 
 | Bagian | Penjelasan |
 |---|---|
 | Bar atas | Jam, sisa waktu sesi (logout otomatis setelah 30 menit tidak aktif), musik, indikator **Live** (WebSocket tersambung), lonceng notifikasi, akun |
 | **Breaking News ticker** | Judul berita terbaru dari portal Indonesia, ditambah chip cuaca lokasi NEXUS. Bisa disembunyikan dengan ✕ |
-| CPU / Memori / Disk / Uptime | Kesehatan server NEXUS secara real-time |
+| CPU / Memori / Disk / Uptime / Kondisi server | Kesehatan server NEXUS secara real-time |
 | **NEXUS Environment Status** | Suhu, kondisi, peluang hujan dan waktu pembaruan di lokasi NEXUS. Label **STALE DATA** muncul bila data tidak segar |
 | Traffic interface server | Kecepatan download/upload tiap interface jaringan server |
 | Remote access | Status setiap jalur akses jarak jauh |
-| Ringkasan | Jumlah perangkat dan CCTV online/offline |
+| Ringkasan | Jumlah perangkat dan CCTV online/offline, ping gateway, dan sinyal Wi-Fi |
 | Aktivitas live | Kejadian terbaru sistem |
 
 ### 4. Network Monitoring
