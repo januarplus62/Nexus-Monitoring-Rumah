@@ -1,0 +1,78 @@
+name: Laporan uji NEXUS
+description: Sudah mencoba NEXUS di server Anda? Laporkan hasilnya, berhasil maupun gagal.
+title: "[Uji] "
+labels: ["laporan-uji"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Terima kasih sudah mencoba NEXUS. Mengisi formulir ini butuh sekitar 2 menit.
+
+        **Laporan ini bisa dibaca semua orang.** Jangan menulis password, token, IP publik, alamat Tailscale, atau gambar kamera.
+        Bila laporan memuat hal rahasia atau celah keamanan, kirim lewat email: januarramdani201@zohomail.com
+  - type: dropdown
+    id: hasil
+    attributes:
+      label: Hasil
+      options:
+        - Berhasil, semua berjalan
+        - Berhasil dipasang, tetapi ada fitur yang bermasalah
+        - Gagal dipasang
+        - Pernah berjalan, sekarang rusak
+    validations:
+      required: true
+  - type: dropdown
+    id: sistem
+    attributes:
+      label: Sistem operasi
+      options:
+        - Ubuntu 26.04 LTS
+        - Ubuntu versi lain
+        - Sistem lain
+    validations:
+      required: true
+  - type: dropdown
+    id: perangkat
+    attributes:
+      label: Jenis server
+      options:
+        - PC atau laptop
+        - Mini PC
+        - Mesin virtual (VM)
+        - VPS atau cloud
+        - Lainnya
+    validations:
+      required: true
+  - type: input
+    id: spesifikasi
+    attributes:
+      label: CPU dan RAM
+      placeholder: "contoh: 4 core, 8 GB"
+  - type: dropdown
+    id: cara
+    attributes:
+      label: Cara memasang
+      options:
+        - sudo bash setup.sh
+        - sudo scripts/install.sh
+        - Cara lain
+    validations:
+      required: true
+  - type: textarea
+    id: masalah
+    attributes:
+      label: Apa yang terjadi?
+      description: Bila ada masalah, tuliskan langkah yang dilakukan dan apa yang muncul. Bila berhasil, boleh dikosongkan.
+  - type: textarea
+    id: log
+    attributes:
+      label: Pesan error atau log
+      description: "Salin hasil perintah `journalctl -u nexus -n 50 --no-pager`. Hapus dulu data pribadi di dalamnya."
+      render: text
+  - type: checkboxes
+    id: privasi
+    attributes:
+      label: Pemeriksaan privasi
+      options:
+        - label: Laporan ini tidak memuat password, token, atau data pribadi.
+          required: true

@@ -33,7 +33,8 @@ sebagai aplikasi/PWA) · systemd.
 11. [Pengujian](#pengujian)
 12. [Dokumentasi lanjutan](#dokumentasi-lanjutan)
 13. [Keterbatasan](#keterbatasan)
-14. [Lisensi](#lisensi)
+14. [Laporan uji & bantuan](#laporan-uji--bantuan)
+15. [Lisensi](#lisensi)
 
 ---
 
@@ -330,7 +331,7 @@ NEXUS langsung berjalan setelah dipasang dan **menyala otomatis setiap server di
 | Dashboard tidak terbuka | lihat penyebabnya: `journalctl -u nexus -n 50` |
 | Lupa password admin | `cd /opt/nexus-network/nexus && sudo -u nexus .venv/bin/python -m security.manage reset-password admin` |
 
-Masalah lain: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md). Rincian teknis: [docs/INSTALLATION.md](docs/INSTALLATION.md).
+Masalah lain: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) atau [laporkan kepada pembuatnya](#laporan-uji--bantuan). Rincian teknis: [docs/INSTALLATION.md](docs/INSTALLATION.md).
 
 > **Privasi:** setiap pemasangan berdiri sendiri, dengan database, akun dan kunci enkripsi baru. NEXUS di server lain tidak
 > bisa melihat server, perangkat, CCTV atau Wi-Fi Anda. Jangan membagikan folder `data/`, karena isinya database dan kunci Anda.
@@ -605,6 +606,21 @@ tiruan. Panduan lengkapnya ada di [docs/TESTING.md](docs/TESTING.md).
 - **Database:** SQLite tidak dienkripsi penuh. Yang dienkripsi per kolom adalah secret-nya.
 - **Keamanan Server** hanya memantau: tidak mengubah sshd/UFW/Fail2ban dan tidak memblokir IP. Tanpa helper
   `nexus-sec`, brute-force dan port scan tidak terdeteksi oleh NEXUS (lihat [SERVER_SECURITY](docs/SERVER_SECURITY.md)).
+
+---
+
+## Laporan uji & bantuan
+Sudah mencoba NEXUS di server Anda? Hasil berhasil maupun gagal sama-sama membantu.
+
+| Keperluan | Lewat |
+|---|---|
+| Melaporkan hasil uji, error atau kerusakan | [**Isi formulir laporan uji**](https://github.com/januarplus62/Nexus-Monitoring-Rumah/issues/new?template=laporan-uji.yml) (perlu akun GitHub) |
+| Tidak punya akun GitHub, atau laporannya memuat hal rahasia atau celah keamanan | Email [januarramdani201@zohomail.com](mailto:januarramdani201@zohomail.com) |
+
+Sertakan versi Ubuntu, langkah yang dilakukan, dan hasil `journalctl -u nexus -n 50 --no-pager`. Laporan di GitHub bisa
+dibaca semua orang, jadi hapus dulu password, token, IP publik dan data pribadi lainnya.
+
+NEXUS tidak mengirim data pemakaian apa pun kepada pembuatnya, jadi kerusakan hanya diketahui bila Anda melaporkannya.
 
 ---
 
