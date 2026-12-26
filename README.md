@@ -23,7 +23,7 @@ sebagai aplikasi/PWA) · systemd.
 1. [Fitur utama](#fitur-utama)
 2. [Tampilan & penjelasan gambar](#tampilan--penjelasan-gambar)
 3. [Kebutuhan sistem](#kebutuhan-sistem)
-4. [Tutorial instalasi](#tutorial-instalasi)
+4. [TUTORIAL PENGINSTALAN & MENJALANKANNYA](#tutorial-penginstalan--menjalankannya)
 5. [Tutorial penggunaan pertama](#tutorial-penggunaan-pertama)
 6. [Panduan menu](#panduan-menu)
 7. [Konfigurasi](#konfigurasi)
@@ -232,46 +232,91 @@ PyYAML, OpenCV (deteksi orang), reportlab dan xlsxwriter (laporan). Semuanya dip
 
 ---
 
-## Tutorial instalasi
+## TUTORIAL PENGINSTALAN & MENJALANKANNYA
 
-### Langkah 1 — Ambil kode
+Satu perintah, `sudo bash setup.sh`, mengerjakan semuanya di Ubuntu 26.04: memeriksa server, menyalin NEXUS ke
+`/opt/nexus-network/nexus`, memasang paket, membuat database dan akun admin, lalu menyalakan NEXUS. Anda hanya menjawab
+`y` dan mengetik password admin.
+
+### Langkah 1 — Ambil kode NEXUS
+Pilih salah satu. Kode boleh ditaruh di folder mana saja, termasuk folder home.
+
+**A. Dengan Git** (disarankan, supaya mudah diperbarui). Repository ini privat, jadi login GitHub dulu:
 ```bash
-sudo mkdir -p /opt/nexus-network && sudo chown "$USER": /opt/nexus-network
-cd /opt/nexus-network
-git clone https://github.com/<akun-anda>/<nama-repo>.git nexus
+sudo apt update && sudo apt install -y git gh
+gh auth login
+gh repo clone januarplus62/Nexus-Monitoring-Rumah nexus
 cd nexus
 ```
 
-### Langkah 2 — Pratinjau installer (tidak mengubah apa pun)
+**B. Dengan ZIP atau flashdisk.** Di GitHub tekan **Code → Download ZIP**, salin ke server, lalu:
 ```bash
-scripts/install.sh --dry-run
+sudo apt update && sudo apt install -y unzip
+unzip Nexus-Monitoring-Rumah-main.zip
+cd Nexus-Monitoring-Rumah-main
 ```
-Perintah ini menampilkan semua langkah yang akan dijalankan: pengecekan OS, paket, user service, virtualenv, database,
-admin dan systemd.
 
-### Langkah 3 — Instal
-Jalankan di terminal Anda sendiri, karena installer akan meminta konfirmasi dan password:
+### Langkah 2 — Lihat rencananya dulu (opsional)
 ```bash
-sudo scripts/install.sh
+bash setup.sh --dry-run
 ```
-Yang dilakukan installer:
-1. Mengecek versi Ubuntu dan Python, lalu memasang paket sistem yang kurang (setelah Anda setujui).
-2. Membuat user sistem `nexus` tanpa login shell. Service berjalan sebagai user ini, bukan root.
-3. Membuat `.venv` dan memasang paket Python.
-4. Membuat database (`data/nexus.db`) dan kunci enkripsi `data/secrets/master.key` (izin 0600).
-5. Meminta Anda membuat **akun administrator pertama** (username + password kuat).
-6. Memasang dan menyalakan `nexus.service` (otomatis jalan saat boot, dengan watchdog).
-7. Menjalankan health check dan menampilkan alamat dashboard.
+Hanya memeriksa server dan menampilkan rencana. Tidak ada yang diubah.
 
-Opsi yang tersedia: `--user NAME`, `--admin NAME`, `--yes`, `--no-start`, `--skip-deps`, `--force-os`, `--dry-run`.
-Installer aman dijalankan ulang.
+### Langkah 3 — Pasang
+```bash
+sudo bash setup.sh
+```
+1. Jawab `y` saat ditanya **Lanjutkan?**
+2. Ketik password untuk akun `admin` dua kali, minimal 12 karakter. Password tidak tampil saat diketik.
+3. Tunggu sampai muncul **NEXUS SIAP DIPAKAI**. Lamanya tergantung kecepatan internet.
 
-> Installer **tidak** mengubah firewall, IP forwarding, routing atau port forwarding router.
+| Opsi | Kegunaan |
+|---|---|
+| `--admin NAMA` | username administrator selain `admin` |
+| `--target DIR` | folder pemasangan lain (bukan di `/home`) |
+| `--yes` | tanpa pertanyaan konfirmasi |
+| `--force-os` | lanjutkan di Ubuntu selain 26.04 (belum diuji) |
+
+`setup.sh` tidak mengubah firewall, router atau VPN, tidak menimpa NEXUS yang sudah ada, dan tidak menghapus data. Bila
+terhenti di tengah jalan, perbaiki penyebab yang ditampilkan lalu jalankan lagi.
 
 ### Langkah 4 — Buka dashboard
-Dari server itu sendiri, buka `http://127.0.0.1:8000/` lalu login dengan akun admin dari langkah 3.
+Demi keamanan, dashboard hanya bisa dibuka dari server itu sendiri sampai Anda mengatur akses lain.
 
-### Langkah 5 (opsional, disarankan) — Akses dari HP/laptop lewat Tailscale
+| Dari | Cara |
+|---|---|
+| Server itu sendiri | buka `http://127.0.0.1:8000/` |
+| Laptop di jaringan yang sama | jalankan `ssh -L 8000:127.0.0.1:8000 user@IP-SERVER`, biarkan terbuka, lalu buka `http://127.0.0.1:8000/` di laptop |
+| HP, atau dari mana saja | pasang Tailscale, lihat bagian opsional di bawah |
+
+Login dengan akun dari langkah 3, lalu ikuti [Tutorial penggunaan pertama](#tutorial-penggunaan-pertama).
+
+### Menjalankan NEXUS
+NEXUS langsung berjalan setelah dipasang dan **menyala otomatis setiap server dihidupkan**.
+
+| Keperluan | Perintah |
+|---|---|
+| Melihat status | `systemctl status nexus` |
+| Menyalakan | `sudo systemctl start nexus` |
+| Mematikan | `sudo systemctl stop nexus` |
+| Memulai ulang | `sudo systemctl restart nexus` |
+| Melihat log langsung | `journalctl -u nexus -f` (keluar: Ctrl+C) |
+| Mengecek kesehatan | `/opt/nexus-network/nexus/scripts/health_check.sh` |
+
+### Bila ada masalah
+| Gejala | Solusi |
+|---|---|
+| `tidak bisa menghubungi pypi.org` | periksa internet server, lalu ulangi |
+| `NEXUS sudah terpasang` atau `sudah berisi file` | jalankan `sudo bash /opt/nexus-network/nexus/setup.sh` |
+| `port 8000 is already in use` | hentikan program yang memakainya; cari dengan `sudo ss -ltnp 'sport = :8000'` |
+| Dashboard tidak terbuka | lihat penyebabnya: `journalctl -u nexus -n 50` |
+| Lupa password admin | `cd /opt/nexus-network/nexus && sudo -u nexus .venv/bin/python -m security.manage reset-password admin` |
+
+Masalah lain: [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md). Rincian teknis: [docs/INSTALLATION.md](docs/INSTALLATION.md).
+
+> Perintah di bagian opsional berikut dijalankan dari folder NEXUS: `cd /opt/nexus-network/nexus`
+
+### Opsional (disarankan) — Akses dari HP/laptop lewat Tailscale
 ```bash
 sudo scripts/install_tailscale.sh --userspace   # Tailscale khusus NEXUS (terpisah dari Tailscale sistem)
 sudo scripts/check_tailscale.sh                 # cek status (read-only)
@@ -283,14 +328,14 @@ sudo scripts/check_tailscale.sh                 # cek status (read-only)
 
 Detail ACL dan pemecahan masalah ada di [docs/TAILSCALE.md](docs/TAILSCALE.md) dan [docs/DASHBOARD.md](docs/DASHBOARD.md).
 
-### Langkah 6 (opsional) — Firewall Management
+### Opsional — Firewall Management
 ```bash
 sudo scripts/install-firewall-helper.sh
 ```
 Perintah ini memasang helper root kecil (`nexus-fw`) agar NEXUS bisa memblokir perangkat dari server. Penjelasan
 lengkapnya ada di [docs/FIREWALL.md](docs/FIREWALL.md).
 
-### Langkah 7 (opsional) — Keamanan Server
+### Opsional — Keamanan Server
 ```bash
 sudo scripts/install-security-helper.sh          # helper baca-saja nexus-sec (log SSH, UFW, Fail2ban, port)
 scripts/install-auditd-aide.sh --plan            # lihat rencana auditd + AIDE, lalu: sudo … --apply

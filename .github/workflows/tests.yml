@@ -1,4 +1,4 @@
-# Runs the pytest suite on every pull request (Dependabot included) and on every push to main.
+# Runs the pytest suite and a real installation on every pull request (Dependabot included) and push to main.
 # Needs no secrets and never contacts the NEXUS server: tests use temporary databases and fake devices.
 # Not run here: the browser suites (tests/ui) and tests that need NEXUS_NETWORK_TESTS=1.
 name: Tests
@@ -50,3 +50,55 @@ jobs:
       - name: Run pytest
         working-directory: /opt/nexus
         run: .venv/bin/python -m pytest -q -rs --durations=5
+
+  install:                            # real installation with setup.sh on an empty server, like a new user
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Preview changes nothing
+        run: |
+          bash setup.sh --dry-run
+          test ! -e /opt/nexus-network && test ! -e /etc/systemd/system/nexus.service
+      - name: Install, typing the answers and the password
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q expect
+          export TEST_PW=Ci-$(openssl rand -hex 12)                  # throwaway account on this machine only
+          echo "::add-mask::$TEST_PW"; echo "TEST_PW=$TEST_PW" >> "$GITHUB_ENV"
+          chmod -x setup.sh scripts/*.sh                             # as after a ZIP or USB copy
+          mkdir -p data && touch data/must-not-be-copied
+          expect -c '
+            set timeout 600
+            spawn sudo bash setup.sh
+            expect "Lanjutkan?"       { send "y\r" }
+            expect "New password"     { send "$env(TEST_PW)\r" }
+            expect "Repeat password"  { send "$env(TEST_PW)\r" }
+            expect "NEXUS SIAP DIPAKAI" {} timeout { exit 9 } eof { exit 8 }
+            expect eof
+            exit [lindex [wait] 3]'
+          sudo test ! -e /opt/nexus-network/nexus/data/must-not-be-copied
+          command -v ffmpeg iw nmcli arp-scan                        # CCTV, Wi-Fi and vendor names work out of the box
+      - name: Log in, restart, log in again
+        run: |
+          login() { curl -sS -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+            -d "{\"username\":\"admin\",\"password\":\"$1\"}" http://127.0.0.1:8000/api/auth/login; }
+          test "$(login "$TEST_PW")" = 200
+          test "$(login wrong-password-123)" = 401
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/)" = 200
+          test "$(ps -o user= -p "$(systemctl show nexus -p MainPID --value)" | tr -d ' ')" = nexus
+          sudo systemctl restart nexus
+          /opt/nexus-network/nexus/scripts/health_check.sh --wait 60
+          test "$(login "$TEST_PW")" = 200
+      - name: Running setup again keeps the data; a second copy is refused
+        run: |
+          sudo bash /opt/nexus-network/nexus/setup.sh --yes
+          users=$(cd /opt/nexus-network/nexus && sudo -u nexus .venv/bin/python -m security.manage list-users)
+          test "$(grep -cE '^admin\s' <<<"$users")" = 1
+          if sudo bash setup.sh --yes; then echo "overwrote an existing installation"; exit 1; fi
+          if sudo bash setup.sh --yes --target /opt/second/nexus; then echo "second installation"; exit 1; fi
+          test ! -e /opt/second && systemctl is-active nexus
+      - name: Log when something failed
+        if: failure()
+        run: sudo journalctl -u nexus -n 80 --no-pager || true

@@ -1,6 +1,11 @@
 # NEXUS — Instalasi & Service systemd (Tahap 13)
 
-## Ringkas
+## Pemasangan otomatis
+`sudo bash setup.sh` dari folder mana saja: memeriksa server, menyalin kode ke `/opt/nexus-network/nexus` (tanpa `data/`,
+`logs/`, `.venv`, `.env`), menjalankan `install.sh` di bawah ini, lalu memastikan service aktif. Tutorialnya ada di
+[README](../README.md#tutorial-penginstalan--menjalankannya). Pemasangan sungguhan diuji di GitHub Actions (job `install`).
+
+## Manual
 ```bash
 cd /opt/nexus-network/nexus
 scripts/install.sh --dry-run          # pratinjau: semua langkah, tanpa mengubah apa pun

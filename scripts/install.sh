@@ -113,9 +113,14 @@ fi
 # ------------------------------------------------------------------ data, logs, port
 section "Configuration, data and log directories"
 [[ -f "$DIR/config/nexus.yaml" ]] || die "config/nexus.yaml missing"
-read -r DATA_DIR LOG_DIR HOST PORT < <(cd "$DIR" && "$DIR/.venv/bin/python" -c \
-  'from config import load_settings; s = load_settings(); print(s.data_dir, s.log_dir, s.host, s.port)') \
-  || die "config/nexus.yaml is invalid"
+if [[ $DRY -eq 1 && ! -x "$DIR/.venv/bin/python" ]]; then      # first install: nothing can read the configuration yet
+  DATA_DIR="$DIR/data"; LOG_DIR="$DIR/logs"; HOST=127.0.0.1; PORT=8000
+  info "showing the default values; config/nexus.yaml is read once .venv exists"
+else
+  read -r DATA_DIR LOG_DIR HOST PORT < <(cd "$DIR" && "$DIR/.venv/bin/python" -c \
+    'from config import load_settings; s = load_settings(); print(s.data_dir, s.log_dir, s.host, s.port)') \
+    || die "config/nexus.yaml is invalid"
+fi
 info "data: $DATA_DIR  logs: $LOG_DIR  listen: $HOST:$PORT"
 case "$DATA_DIR$LOG_DIR" in *" "*) die "paths with spaces are not supported" ;; esac
 for d in "$DATA_DIR" "$LOG_DIR"; do

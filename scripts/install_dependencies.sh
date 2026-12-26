@@ -61,6 +61,7 @@ if [[ $YES -ne 1 ]]; then
   read -r -p "Proceed? [y/N] " ans
   [[ "$ans" =~ ^[Yy]$ ]] || { echo "Nothing installed."; exit 1; }
 fi
-apt-get update
-DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${missing[@]}"
+WAIT_LOCK=(-o DPkg::Lock::Timeout=300)            # a new server is often still running its automatic updates
+apt-get "${WAIT_LOCK[@]}" update
+DEBIAN_FRONTEND=noninteractive apt-get "${WAIT_LOCK[@]}" install -y --no-install-recommends "${missing[@]}"
 echo "Done."
