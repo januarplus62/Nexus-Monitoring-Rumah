@@ -443,6 +443,10 @@ sudo scripts/install.sh          # memasang dependensi baru dan migrasi database
 sudo systemctl restart nexus     # lalu tekan Ctrl+F5 di browser
 ```
 
+**Dependabot** ([.github/dependabot.yml](.github/dependabot.yml)) memeriksa dependensi Python setiap Senin pukul 08.00 WIB dan membuat
+pull request otomatis; perbaikan kerentanan dibuat kapan saja. Uji dengan pytest sebelum merge, lalu jalankan langkah update di atas:
+merge di GitHub tidak mengubah server.
+
 ---
 
 ## Keamanan & privasi

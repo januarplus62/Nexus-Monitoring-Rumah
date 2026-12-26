@@ -1,0 +1,23 @@
+# Dependabot: regular dependency checks and automatic pull requests.
+# Vulnerability alerts and security-fix pull requests are switched on in the repository settings
+# (Settings > Advanced Security); security fixes do not wait for the schedule below.
+# Merging a pull request does NOT update the server: see "Update ke versi baru" in README.md.
+# Not covered: Leaflet in static/vendor (copied by hand; scripts/check_updates.sh checks it) and Ubuntu packages.
+version: 2
+updates:
+  - package-ecosystem: "pip"          # requirements.txt and requirements-dev.txt
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "08:00"
+      timezone: "Asia/Jakarta"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+    groups:
+      python-minor-patch:             # small updates together in one pull request; major updates stay separate
+        applies-to: version-updates
+        update-types:
+          - "minor"
+          - "patch"
