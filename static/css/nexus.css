@@ -677,3 +677,21 @@ th .uaxis { margin-top: 0; font-weight: 400; }
 @media (prefers-reduced-motion: reduce) {
   .upd-radar::before, .upd-radar i, .upd-scan i, .upd-line, .upd-bar > span { animation: none; }
 }
+
+/* pengecekan pembaruan: panel kecil di pojok kanan bawah, tidak menutupi kartu sapaan */
+.upd-corner { position: fixed; right: 16px; bottom: 16px; z-index: 84; width: min(320px, calc(100% - 32px));
+  opacity: 0; transform: translateY(12px); transition: opacity .4s ease, transform .4s ease; }
+.upd-corner.show { opacity: 1; transform: none; }
+.upd-corner .greet-card { width: 100%; padding: 14px 16px; }
+.upd-corner .greet-card::before { height: 2px; }
+.upd-corner .greet-kicker { margin: 0; }
+.upd-corner .greet-q { font-size: 15px; margin: 2px 0 4px; }
+.upd-corner .upd-radar { width: 110px; height: 110px; margin: 4px auto 6px; }
+.upd-corner .upd-radar i { width: 6px; height: 6px; margin: -3px 0 0 -3px; }
+.upd-corner .upd-line { font-size: 12px; margin: 4px 0 0; }
+.upd-corner .upd-actions { margin-top: 6px; }
+.upd-corner .upd-scan { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .upd-corner { transition: none; } }
+
+/* halaman login: teks dan tombol musik rata tengah */
+.login-foot { flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px; }

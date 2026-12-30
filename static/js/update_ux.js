@@ -103,8 +103,16 @@ function showCheckOverlay() {
     checkLineEl,
     h("div", { class: "row upd-actions" },
       h("button", { class: "ghost small", type: "button", onclick: () => hideCheckOverlay() }, "Lanjut di latar belakang")));
-  checkOverlay = overlay(card);
+  // a small corner panel without a dimming backdrop: the name/welcome card stays fully visible above it
+  checkOverlay = corner(card);
   checkOverlay.classList.add("upd-check");
+}
+
+function corner(card) {
+  const box = h("div", { class: "upd-corner" }, card);
+  document.body.append(box);
+  requestAnimationFrame(() => box.classList.add("show"));
+  return box;
 }
 
 function hideCheckOverlay() {
