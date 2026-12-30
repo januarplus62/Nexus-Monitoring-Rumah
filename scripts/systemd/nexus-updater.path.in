@@ -1,0 +1,12 @@
+# NEXUS one-click updates — rendered by scripts/install.sh (@...@ placeholders are replaced at install time).
+# The dashboard's "Perbarui sekarang" button only creates the trigger file below; this unit starts the root
+# update worker (nexus-updater.service) when that file appears. No sudo, no password, no shell from the web app.
+[Unit]
+Description=NEXUS one-click update trigger
+
+[Path]
+PathExists=@UPDATE_DIR@/trigger
+Unit=nexus-updater.service
+
+[Install]
+WantedBy=multi-user.target

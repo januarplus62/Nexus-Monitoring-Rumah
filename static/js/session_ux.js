@@ -164,7 +164,7 @@ function closeOverlay(back) {
 }
 
 /** After a successful login: ask for a name, then "SELAMAT DATANG KEMBALI <nama>" with upbeat music. */
-export function showWelcome(username) {
+export function showWelcome(username, onName) {
   if (music.currentKind() !== "welcome") music.play("welcome", { seconds: MUSIC_SECONDS });
   const name = h("input", { name: "display-name", maxlength: 40, required: true, autocomplete: "nickname",
     placeholder: "mis. Budi", value: savedName(username) || "", "aria-label": "Nama Anda" });
@@ -179,6 +179,7 @@ export function showWelcome(username) {
     if (!v) { err.textContent = "Nama belum diisi."; name.focus(); return; }
     localStorage.setItem(NAME_KEY(username), v);
     greet(v);
+    if (onName) onName(v);                           // e.g. start the background update check
   } },
     h("p", { class: "greet-kicker" }, "Login berhasil"),
     h("h2", { class: "greet-q" }, "Siapa nama Anda?"),

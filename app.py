@@ -20,7 +20,7 @@ from fastapi import FastAPI
 
 from api import (auth_api, cameras_api, firewall_api, monitoring_api, news_api, notifications_api, remote_api,
                  remote_setup_api, server_security_api, weather_api,
-                 alarm_api, reports_api, routes, uptime_api)
+                 alarm_api, reports_api, routes, update_api, uptime_api)
 from api.websocket import WebSocketHub, build_router
 from cameras.camera_manager import CameraManager
 from cameras.person_alarm import PersonAlarm
@@ -473,6 +473,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(alarm_api.router)
     app.include_router(uptime_api.router)
     app.include_router(news_api.router)
+    app.include_router(update_api.router)
     app.include_router(weather_api.router)
     app.include_router(server_security_api.router)
     app.include_router(remote_setup_api.router)     # specific paths before remote_api's /{method}

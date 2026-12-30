@@ -80,6 +80,7 @@ echo "  - memasang paket Ubuntu yang belum ada (python3-venv, ffmpeg, dan lainny
 echo "  - membuat akun sistem 'nexus', .venv, database, dan kunci enkripsi"
 echo "  - membuat administrator '$ADMIN' bila belum ada (Anda mengetik password-nya sendiri)"
 echo "  - memasang nexus.service: menyala sekarang dan setiap server dihidupkan"
+echo "  - memasang pembaruan satu klik (tombol Perbarui di dashboard, dijalankan layanan root terpisah)"
 if [[ $DRY -eq 1 ]]; then
   if [[ $MODE == inplace ]]; then
     args=(--dry-run --admin "$ADMIN"); if [[ $FORCE_OS -eq 1 ]]; then args+=(--force-os); fi

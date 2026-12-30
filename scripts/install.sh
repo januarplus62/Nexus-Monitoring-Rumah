@@ -201,6 +201,39 @@ if [[ $NO_START -eq 0 ]]; then
   else run systemctl start nexus.service; fi
 fi
 
+# ------------------------------------------------------------------ 11b. one-click updates (root worker)
+# The dashboard's update button only creates a trigger file in UPDATE_DIR; systemd (as root) runs the worker.
+# The worker is copied to /usr/local/libexec, so the service account can never change what runs as root.
+section "One-click updates (dashboard button, root worker started by systemd)"
+UPDATE_DIR=/var/lib/nexus-update
+WORKER=/usr/local/libexec/nexus-update.sh
+if [[ $DRY -eq 0 ]] && as_user "$SVC_USER" test -w "$DIR/scripts/update/nexus-update.sh" 2>/dev/null; then
+  warn "$SVC_USER can modify the NEXUS folder. The root worker is copied to $WORKER (safe), but install.sh itself runs from this folder as root: make the folder read-only for $SVC_USER"
+fi
+if [[ -d "$UPDATE_DIR" ]]; then
+  run chown root:"$SVC_GROUP" "$UPDATE_DIR"; run chmod 0770 "$UPDATE_DIR"
+else
+  run install -d -o root -g "$SVC_GROUP" -m 0770 "$UPDATE_DIR"
+fi
+run install -m 0755 -o root -g root "$DIR/scripts/update/nexus-update.sh" "$WORKER.new"
+run mv -f "$WORKER.new" "$WORKER"
+info "worker: $WORKER"
+for unit_name in nexus-updater.service nexus-updater.path; do
+  utmp=$(mktemp)
+  sed -e "s|@INSTALL_DIR@|$DIR|g" -e "s|@USER@|$SVC_USER|g" -e "s|@UPDATE_DIR@|$UPDATE_DIR|g" \
+      "$DIR/scripts/systemd/$unit_name.in" > "$utmp"
+  ufile="/etc/systemd/system/$unit_name"
+  if [[ -f "$ufile" ]] && cmp -s "$utmp" "$ufile"; then info "$ufile is up to date"
+  else
+    run install -m 644 "$utmp" "$ufile"
+    if [[ $DRY -eq 1 ]]; then info "would install $ufile"; else info "installed $ufile"; fi
+  fi
+  rm -f "$utmp"
+done
+run systemctl daemon-reload
+run systemctl enable nexus-updater.path
+if [[ $NO_START -eq 0 ]]; then run systemctl start nexus-updater.path; fi
+
 # ------------------------------------------------------------------ 12. health check
 section "Health check"
 if [[ $DRY -eq 1 || $NO_START -eq 1 ]]; then info "skipped (service not started)"

@@ -1,0 +1,17 @@
+# NEXUS one-click updates (root worker) — rendered by scripts/install.sh; started by nexus-updater.path only.
+# Runs the copy in /usr/local/libexec, which the NEXUS service account cannot modify.
+[Unit]
+Description=NEXUS update worker (runs as root, started by the dashboard trigger)
+After=network-online.target nexus.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+Environment=NEXUS_DIR=@INSTALL_DIR@
+Environment=NEXUS_SVC_USER=@USER@
+Environment=NEXUS_UPDATE_DIR=@UPDATE_DIR@
+ExecStart=/usr/local/libexec/nexus-update.sh
+TimeoutStartSec=45min
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=nexus-update
