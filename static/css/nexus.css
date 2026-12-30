@@ -167,8 +167,18 @@ tbody tr.clickable { cursor: pointer; } tbody tr.clickable:hover { background: v
 
 /* ------------------------------------------------------------------ login */
 .login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px;
-  background: radial-gradient(1200px 600px at 20% -10%, #133a36 0%, transparent 60%), var(--bg); }
-.login { width: min(380px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px; display: grid; gap: 14px; }
+  /* the glows near the centre sit behind the card, so its glass has something to blur */
+  background: radial-gradient(300px 260px at calc(50% - 170px) calc(50% - 170px), #3fb9a85c, transparent 70%),
+    radial-gradient(300px 260px at calc(50% + 180px) calc(50% + 170px), #58a6ff4d, transparent 70%),
+    radial-gradient(200px 180px at calc(50% + 170px) calc(50% - 190px), #e3b34133, transparent 70%),
+    radial-gradient(1200px 600px at 20% -10%, #133a36 0%, transparent 60%), var(--bg); }
+.login { width: min(380px, 100%); border-radius: 18px; padding: 22px; display: grid; gap: 14px;
+  background: linear-gradient(145deg, #ffffff1a, #ffffff08 45%, #ffffff0d); border: 1px solid #ffffff2b;
+  -webkit-backdrop-filter: blur(18px) saturate(140%); backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: 0 24px 60px #000000a6, 0 4px 14px #00000066, inset 0 1px 0 #ffffff38; }
+.login input { background: #0d111799; border-color: #ffffff2b; }
+.login .muted, .login .faint, .login label.field { color: #b4bec9; }
+.login button[type="submit"] { justify-content: center; text-align: center; }
 .login .brand { font-size: 18px; } .login .brand img { width: 34px; height: 34px; }
 .login .err { color: #ffb3ad; min-height: 1.2em; font-size: 13px; }
 .spinner { width: 16px; height: 16px; border: 2px solid var(--line2); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; display: inline-block; }
