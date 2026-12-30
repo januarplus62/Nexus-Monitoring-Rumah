@@ -179,7 +179,7 @@ export function showWelcome(username, onName) {
     if (!v) { err.textContent = "Nama belum diisi."; name.focus(); return; }
     localStorage.setItem(NAME_KEY(username), v);
     greet(v);
-    if (onName) onName(v);                           // e.g. start the background update check
+    if (onName) onName(v, { back, card });           // e.g. the update check: its panel goes under this card
   } },
     h("p", { class: "greet-kicker" }, "Login berhasil"),
     h("h2", { class: "greet-q" }, "Siapa nama Anda?"),
@@ -199,7 +199,9 @@ export function showWelcome(username, onName) {
       h("p", { class: "muted small" }, "Semua sistem NEXUS siap dipantau."),
       h("button", { class: "primary", type: "button", onclick: done }, "Masuk ke dashboard")));
     card.querySelector(".greet-hello button").focus();
-    setTimeout(() => { if (back.isConnected) done(); }, 6000);
+    // closes by itself after 6 s, unless the update check has taken over the screen (data-held): then the
+    // administrator/user closes it with the button, so the check panel is never cut off
+    setTimeout(() => { if (back.isConnected && !back.dataset.held) done(); }, 6000);
   }
   return back;
 }

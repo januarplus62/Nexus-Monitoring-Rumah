@@ -1,6 +1,7 @@
 // One-click updates in the dashboard.
-//  * After a successful login and the name step, a background check runs (animated radar overlay; the user may
-//    continue while it runs, the result then appears as a banner above the Indonesian news).
+//  * After a successful login and the name step, a background check runs. Its radar panel appears UNDER the
+//    welcome card: the card glides up to the top and the panel slides in below (same layout on PC and phone).
+//    The user may continue while the check runs; the result then appears as a banner above the Indonesian news.
 //  * The banner warns when code or Python dependencies have newer versions. Administrators get "Pasang pembaruan".
 //  * The update shows real progress (1 % → 100 %) reported by the root worker; the server restarts during it, so the
 //    page keeps polling and reconnects by itself. Afterwards the warning disappears and a thank-you note appears.
@@ -22,8 +23,6 @@ let snapshotError = null;
 const listeners = new Set();
 let pollTimer = null;
 
-const greetCls = "greet-back upd-back";
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 async function fetchStatus() {
   try {
@@ -45,41 +44,32 @@ function isRunning(snap) {
   return !!(snap && snap.updater && (snap.updater.trigger_pending || (st && st.state === "running")));
 }
 
-// ------------------------------------------------------------------ overlays
-function overlay(card) {
-  const back = h("div", { class: greetCls }, card);
-  document.body.append(back);
-  requestAnimationFrame(() => back.classList.add("show"));
-  return back;
-}
-function closeOverlay(back) {
-  if (!back) return;
-  back.classList.remove("show");
-  setTimeout(() => back.remove(), 450);
+// ------------------------------------------------------------------ layout: card up, panel below
+/** Moves `card` from where it was (rect top `before`) to its new place with a visible glide (FLIP). */
+function glide(card, before) {
+  const dy = before - card.getBoundingClientRect().top;
+  if (!dy) return;
+  card.style.transition = "none";
+  card.style.transform = `translateY(${dy}px)`;
+  void card.offsetHeight;                                   // apply the start position before animating
+  card.style.transition = "transform .7s cubic-bezier(.2, .8, .2, 1)";
+  card.style.transform = "";
+  setTimeout(() => { card.style.transition = ""; }, 800);
 }
 
-function radar() {
-  const r = h("div", { class: "upd-radar", "aria-hidden": "true" });
-  // positions are set through CSSOM (element.style), which the dashboard's CSP allows; attribute styles are not
-  [[30, 28, 0], [62, 70, 0.6], [74, 38, 1.3], [44, 80, 1.9]].forEach(([top, left, delay]) => {
-    const blip = h("i", {});
-    blip.style.top = `${top}%`; blip.style.left = `${left}%`; blip.style.animationDelay = `-${delay}s`;
-    r.append(blip);
-  });
-  return r;
-}
+function panelShow(panel) { requestAnimationFrame(() => requestAnimationFrame(() => panel.classList.add("show"))); }
 
 // ------------------------------------------------------------------ 1. background check
-let checkOverlay = null, checkLineEl = null, checkTimer = null;
+let checkPanel = null, checkLineEl = null, checkResultEl = null, checkTimer = null, checkBack = null, checkCard = null;
 
-/** Starts the check after the name step. Returns at once; the result arrives through fetchStatus listeners. */
-export async function startCheck() {
+/** Starts the check. `host` = { back, card } of the welcome screen when it is open; otherwise the panel stands alone. */
+export async function startCheck(host) {
   try {
     await api("/api/update/check", { method: "POST" });
   } catch (e) {
     return;                           // not signed in or server busy: nothing to show
   }
-  showCheckOverlay();
+  showCheckPanel(host);
   const started = Date.now();
   const poll = async () => {
     const snap = await fetchStatus();
@@ -90,42 +80,86 @@ export async function startCheck() {
   poll();
 }
 
-function showCheckOverlay() {
-  if (checkOverlay) return;
+function buildPanel() {
   checkLineEl = h("p", { class: "upd-line small", "aria-live": "polite" }, CHECK_LINES[0]);
+  checkResultEl = h("p", { class: "upd-result small", "aria-live": "polite" });
   let i = 0;
   checkTimer = setInterval(() => { i = (i + 1) % CHECK_LINES.length; checkLineEl.textContent = CHECK_LINES[i]; }, 2600);
-  const card = h("div", { class: "greet-card upd-card", role: "dialog", "aria-modal": "false", "aria-label": "Pengecekan pembaruan" },
+  return h("section", { class: "greet-card upd-panel", "aria-label": "Pengecekan pembaruan" },
     h("p", { class: "greet-kicker" }, "Pengecekan otomatis"),
     h("h2", { class: "greet-q" }, "Memeriksa dependensi & requirements"),
     radar(),
     h("div", { class: "upd-scan" }, h("i"), h("i"), h("i")),
     checkLineEl,
+    checkResultEl,
     h("div", { class: "row upd-actions" },
-      h("button", { class: "ghost small", type: "button", onclick: () => hideCheckOverlay() }, "Lanjut di latar belakang")));
-  // a small corner panel without a dimming backdrop: the name/welcome card stays fully visible above it
-  checkOverlay = corner(card);
-  checkOverlay.classList.add("upd-check");
+      h("button", { class: "ghost small", type: "button", onclick: () => hideCheckPanel() }, "Lanjut di latar belakang")));
 }
 
-function corner(card) {
-  const box = h("div", { class: "upd-corner" }, card);
-  document.body.append(box);
-  requestAnimationFrame(() => box.classList.add("show"));
-  return box;
+function showCheckPanel(host) {
+  if (checkPanel) return;
+  checkPanel = buildPanel();
+  if (host && host.back && host.back.isConnected && host.card) {
+    // under the welcome card: the card glides up, the panel slides in below it
+    checkBack = host.back; checkCard = host.card;
+    checkBack.dataset.held = "1";                       // the welcome screen stays open while the check runs
+    const before = checkCard.getBoundingClientRect().top;
+    checkBack.classList.add("split");
+    checkBack.append(checkPanel);
+    glide(checkCard, before);
+  } else {
+    // no welcome screen (for example a later call): the panel gets its own backdrop
+    checkBack = h("div", { class: "greet-back split upd-back" }, checkPanel);
+    checkCard = null;
+    document.body.append(checkBack);
+    requestAnimationFrame(() => checkBack.classList.add("show"));
+  }
+  panelShow(checkPanel);
 }
 
-function hideCheckOverlay() {
+/** Collapses the panel: it fades out, then the card glides back to the centre (or the own backdrop closes). */
+function hideCheckPanel() {
   clearInterval(checkTimer); checkTimer = null;
-  closeOverlay(checkOverlay); checkOverlay = null;
+  const panel = checkPanel, back = checkBack, card = checkCard;
+  checkPanel = null; checkBack = null; checkCard = null;
+  if (!panel) return;
+  if (!card) {                                          // standalone: just close its backdrop
+    back.classList.remove("show");
+    setTimeout(() => back.remove(), 450);
+    return;
+  }
+  panel.classList.remove("show");
+  setTimeout(() => {
+    panel.remove();
+    const before = card.getBoundingClientRect().top;
+    back.classList.remove("split");
+    glide(card, before);
+    delete back.dataset.held;                           // the welcome screen can be closed by its own button again
+  }, 480);
 }
 
 function finishCheck(snap) {
-  hideCheckOverlay();
+  clearInterval(checkTimer); checkTimer = null;
   const res = snap && snap.check;
-  if (!res || res.state !== "done") { toast("Pengecekan belum selesai, coba lagi nanti", "warn"); return; }
-  if (res.update_available) toast("Tools NEXUS butuh pembaruan. Lihat peringatan di atas Berita Indonesia.", "warn", 7000);
-  else toast("Semua dependensi dan kode NEXUS sudah terbaru.", "ok", 4500);
+  if (!checkPanel) return;
+  checkPanel.classList.add("done");
+  if (!res || res.state !== "done") {
+    checkLineEl.textContent = "Pengecekan belum selesai.";
+    checkResultEl.textContent = "Coba lagi nanti, atau lihat banner di Berita Indonesia.";
+    checkResultEl.className = "upd-result small";
+    return;
+  }
+  if (res.update_available) {
+    checkLineEl.textContent = "Ada yang perlu diperbarui.";
+    checkResultEl.textContent = "Lihat banner di atas Berita Indonesia untuk memasang pembaruan.";
+    checkResultEl.className = "upd-result small warn";
+  } else {
+    checkLineEl.textContent = "Semua dependensi dan kode NEXUS sudah terbaru.";
+    checkResultEl.textContent = "Tidak ada yang perlu diperbarui.";
+    checkResultEl.className = "upd-result small ok";
+  }
+  const btn = checkPanel.querySelector(".upd-actions button");
+  if (btn) btn.textContent = "Tutup";
 }
 
 // ------------------------------------------------------------------ 2. update progress
@@ -176,8 +210,9 @@ function showUpdateOverlay() {
     pctEl,
     h("div", { class: "upd-bar", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "1" }, bar),
     stepEl, msgEl, actionsEl);
-  updateOverlay = overlay(card);
-  updateOverlay.classList.add("upd-progress");
+  updateOverlay = h("div", { class: "greet-back upd-back upd-progress" }, card);
+  document.body.append(updateOverlay);
+  requestAnimationFrame(() => updateOverlay.classList.add("show"));
 }
 
 function paintUpdate(st) {
@@ -209,7 +244,10 @@ function finishUpdate(st, onDone) {
     msgEl.className = "err small";
   }
   clear(actionsEl, h("button", { class: "primary", type: "button", onclick: () => {
-    closeOverlay(updateOverlay); updateOverlay = null; fetchStatus(); onDone && onDone(st);
+    const o = updateOverlay;
+    updateOverlay = null;
+    o.classList.remove("show"); setTimeout(() => o.remove(), 450);
+    fetchStatus(); onDone && onDone(st);
   } }, "Tutup"));
 }
 
@@ -235,11 +273,13 @@ function bannerFor(snap) {
   if (isRunning(snap)) {
     const st = snap.updater.status || {};
     const pct = Math.max(1, Math.min(100, Number(st.percent) || 1));
+    const fill = h("span", {});
+    fill.style.width = `${pct}%`;
     return h("div", { class: "notice upd-banner run" },
       h("div", { class: "upd-banner-row" },
         h("strong", {}, "Pembaruan NEXUS sedang berjalan"),
         h("span", { class: "mono" }, `${pct}%`)),
-      h("div", { class: "upd-bar slim" }, barFill(pct)),
+      h("div", { class: "upd-bar slim" }, fill),
       h("p", { class: "muted small" }, STEP_TEXT[st.step] || "Memulai…"));
   }
   const st = snap.updater && snap.updater.status;
@@ -287,8 +327,14 @@ function bannerFor(snap) {
 }
 
 const short = c => (c || "").slice(0, 7) || "?";
-function barFill(pct) {
-  const fill = h("span", {});
-  fill.style.width = `${pct}%`;
-  return fill;
+
+function radar() {
+  const r = h("div", { class: "upd-radar", "aria-hidden": "true" });
+  // positions are set through CSSOM (element.style), which the dashboard's CSP allows; attribute styles are not
+  [[30, 28, 0], [62, 70, 0.6], [74, 38, 1.3], [44, 80, 1.9]].forEach(([top, left, delay]) => {
+    const blip = h("i", {});
+    blip.style.top = `${top}%`; blip.style.left = `${left}%`; blip.style.animationDelay = `-${delay}s`;
+    r.append(blip);
+  });
+  return r;
 }

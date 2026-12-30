@@ -210,7 +210,7 @@ function enter() {
   ux.startIdle({ timeout: () => logout("idle"), exempt: onWallScreen, remoteLogout });
   route();
   // after login and the name step, the update check runs in the background (see update_ux.js)
-  if (justLoggedIn) { justLoggedIn = false; ux.showWelcome(state.user.username, () => startUpdateCheck()); }
+  if (justLoggedIn) { justLoggedIn = false; ux.showWelcome(state.user.username, (_name, host) => startUpdateCheck(host)); }
 }
 
 function buildShell() {
