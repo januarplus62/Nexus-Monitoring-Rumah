@@ -164,7 +164,7 @@ function closeOverlay(back) {
 }
 
 /** After a successful login: ask for a name, then "SELAMAT DATANG KEMBALI <nama>" with upbeat music. */
-export function showWelcome(username) {
+export function showWelcome(username, onName) {
   if (music.currentKind() !== "welcome") music.play("welcome", { seconds: MUSIC_SECONDS });
   const name = h("input", { name: "display-name", maxlength: 40, required: true, autocomplete: "nickname",
     placeholder: "mis. Budi", value: savedName(username) || "", "aria-label": "Nama Anda" });
@@ -179,6 +179,7 @@ export function showWelcome(username) {
     if (!v) { err.textContent = "Nama belum diisi."; name.focus(); return; }
     localStorage.setItem(NAME_KEY(username), v);
     greet(v);
+    if (onName) onName(v, { back, card });           // e.g. the update check: its panel goes under this card
   } },
     h("p", { class: "greet-kicker" }, "Login berhasil"),
     h("h2", { class: "greet-q" }, "Siapa nama Anda?"),
@@ -198,7 +199,9 @@ export function showWelcome(username) {
       h("p", { class: "muted small" }, "Semua sistem NEXUS siap dipantau."),
       h("button", { class: "primary", type: "button", onclick: done }, "Masuk ke dashboard")));
     card.querySelector(".greet-hello button").focus();
-    setTimeout(() => { if (back.isConnected) done(); }, 6000);
+    // closes by itself after 6 s, unless the update check has taken over the screen (data-held): then the
+    // administrator/user closes it with the button, so the check panel is never cut off
+    setTimeout(() => { if (back.isConnected && !back.dataset.held) done(); }, 6000);
   }
   return back;
 }

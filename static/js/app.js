@@ -4,6 +4,7 @@ import * as live from "./ws.js";
 import * as ux from "./session_ux.js";
 import { unlock as unlockAudio } from "./music.js";
 import { newsTicker } from "./news_ticker.js";
+import { startCheck as startUpdateCheck } from "./update_ux.js";
 
 // the first click / key press of the page unlocks sound (browsers block audio until a user gesture)
 for (const ev of ["pointerdown", "keydown"]) window.addEventListener(ev, unlockAudio, { capture: true, passive: true });
@@ -208,7 +209,8 @@ function enter() {
   refreshBell();
   ux.startIdle({ timeout: () => logout("idle"), exempt: onWallScreen, remoteLogout });
   route();
-  if (justLoggedIn) { justLoggedIn = false; ux.showWelcome(state.user.username); }
+  // after login and the name step, the update check runs in the background (see update_ux.js)
+  if (justLoggedIn) { justLoggedIn = false; ux.showWelcome(state.user.username, (_name, host) => startUpdateCheck(host)); }
 }
 
 function buildShell() {

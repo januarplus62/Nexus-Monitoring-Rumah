@@ -4,6 +4,7 @@
 import { h, clear, api, can, ago, dt, ms, num, pageHead, notice, stat, badge, busy, toast, modal, debounce, table } from "../core.js";
 import { tickerHidden, setTickerHidden } from "../news_ticker.js";
 import { envStatus } from "../weather_view.js";
+import { updateBanner } from "../update_ux.js";
 
 const PAGE = 30;
 const STATUS = { online: "ONLINE", offline: "OFFLINE", pending: "menunggu", disabled: "nonaktif", no_url: "belum ada URL" };
@@ -26,7 +27,8 @@ export async function render(root, { subscribe }) {
   window.addEventListener("nexus-ticker", paintTickerBtn);        // also hidden with the ticker's own ✕
 
   const env = envStatus(subscribe, { compact: true });
-  clear(root, pageHead("Berita Indonesia", tickerBtn, refreshBtn), env, kpis, tabBar, body,
+  // the update warning/progress sits directly above the news (see update_ux.js)
+  clear(root, pageHead("Berita Indonesia", tickerBtn, refreshBtn), updateBanner(), env, kpis, tabBar, body,
     h("p", { class: "faint small news-foot" },
       "Sumber: RSS resmi portal berita, diambil otomatis oleh server NEXUS. NEXUS hanya menampilkan judul dan ringkasan singkat ",
       "apa adanya dari feed, beserta nama portal dan tautan ke artikel asli; hak cipta isi berita milik masing-masing portal."));
