@@ -1,7 +1,7 @@
 // One-click updates in the dashboard.
 //  * After a successful login and the name step, a background check runs (animated radar overlay; the user may
 //    continue while it runs, the result then appears as a banner above the Indonesian news).
-//  * The banner warns when code or Python dependencies have newer versions. Administrators get "Perbarui sekarang".
+//  * The banner warns when code or Python dependencies have newer versions. Administrators get "Pasang pembaruan".
 //  * The update shows real progress (1 % → 100 %) reported by the root worker; the server restarts during it, so the
 //    page keeps polling and reconnects by itself. Afterwards the warning disappears and a thank-you note appears.
 import { h, clear, api, can, toast } from "./core.js";
@@ -256,7 +256,7 @@ function bannerFor(snap) {
     }
     const canStart = can("system.manage") && snap.updater && snap.updater.installed;
     const btn = canStart ? h("button", { class: "primary", type: "button", onclick: () => startUpdate(() => fetchStatus()) },
-      "Perbarui sekarang") : null;
+      "Pasang pembaruan") : null;
     const note = !snap.updater || !snap.updater.installed
       ? "Pembaruan otomatis belum terpasang di server ini; jalankan pemasangan ulang NEXUS."
       : canStart ? null : "Hanya administrator yang bisa memasang pembaruan.";
