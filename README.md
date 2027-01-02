@@ -258,6 +258,9 @@ Satu perintah, `sudo bash setup.sh`, mengerjakan semuanya di Ubuntu 26.04: memer
 `/opt/nexus-network/nexus`, memasang paket, membuat database dan akun admin, lalu menyalakan NEXUS. Anda hanya menjawab
 `y` dan mengetik password admin.
 
+> **Ingin sekaligus Tailscale dan bot Telegram?** Setelah Langkah 1, jalankan `sudo bash autoinstallfull/install.sh`
+> sebagai ganti Langkah 3. Script itu memandu semuanya sampai selesai: [autoinstallfull/README.md](autoinstallfull/README.md).
+
 ### Langkah 1 — Ambil kode NEXUS
 Pilih salah satu. Kode boleh ditaruh di folder mana saja, termasuk folder home.
 
@@ -555,6 +558,7 @@ nexus/
 ├── static/                 web dashboard (vanilla JS, CSS, PWA, Leaflet)
 ├── models/                 model deteksi orang YOLOX-tiny (Apache-2.0)
 ├── acceptance/             acceptance test runner
+├── autoinstallfull/        pemasangan lengkap terpandu: NEXUS + Tailscale + bot Telegram
 ├── scripts/                installer, backup, health check, unit systemd
 ├── tests/                  pytest (unit & integrasi, tanpa akses jaringan nyata)
 └── docs/                   dokumentasi + docs/images (gambar README)
